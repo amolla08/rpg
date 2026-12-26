@@ -93,14 +93,14 @@ fs.mkdirSync(dist, { recursive: true });
 
 const behaviorPack = new AdmZip();
 behaviorPack.addFile("manifest.json", Buffer.from(JSON.stringify(behaviorManifest, null, 2) + "\n"));
-behaviorPack.addLocalFile(path.join(root, "main.js"));
+behaviorPack.addLocalFile(path.join(root, "main.js"), "scripts");
 addDirectory(behaviorPack, path.join(root, "blocks"), "blocks");
 addDirectory(behaviorPack, path.join(root, "loot_tables"), "loot_tables");
 behaviorPack.writeZip(behaviorPackPath);
 
 resourcePack.writeZip(resourcePackPath);
 verifyMcpack(behaviorPackPath, [
-  "manifest.json", "main.js",
+  "manifest.json", "scripts/main.js",
   "blocks/abyss_crystal_ore.json", "blocks/ancient_ore.json", "blocks/demon_ore.json",
   "blocks/flame_stone_ore.json", "blocks/magic_crystal_ore.json", "blocks/sunstone_ore.json",
   "loot_tables/blocks/no_drop.json"
@@ -124,14 +124,14 @@ for (const required of [behaviorPackName, resourcePackName]) {
 }
 const behaviorPackCheck = new AdmZip(addonCheck.getEntry(behaviorPackName).getData());
 const behaviorEntries = new Set(behaviorPackCheck.getEntries().map((entry) => entry.entryName.replace(/\\/g, "/")));
-for (const required of ["manifest.json", "main.js"]) {
+for (const required of ["manifest.json", "scripts/main.js"]) {
   if (!behaviorEntries.has(required)) {
     throw new Error(behaviorPackName + " 내부에 루트 " + required + " 파일이 없습니다.");
   }
 }
 const packagedManifest = parseJson(behaviorPackCheck.getEntry("manifest.json").getData(), "패키징된 행동팩 manifest.json");
 const scriptModule = (packagedManifest.modules || []).find((module) => module.type === "script");
-if (!scriptModule || scriptModule.entry !== "main.js") {
+if (!scriptModule || scriptModule.entry !== "scripts/main.js") {
   throw new Error("행동팩 manifest.json의 스크립트 진입점이 main.js와 일치하지 않습니다.");
 }
 
