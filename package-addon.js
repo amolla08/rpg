@@ -1,5 +1,4 @@
 "use strict";
-
 const fs = require("node:fs");
 const path = require("node:path");
 const AdmZip = require("adm-zip");
@@ -7,35 +6,118 @@ const { execFileSync } = require("node:child_process");
 
 const root = __dirname;
 const dist = path.join(root, "dist");
-const packName = "직업 생존 RPG.mcpack";
+const behaviorPackName = "직업 생존 RPG.mcpack";
+const resourcePackName = "Volcano RPG - 광석 텍스처.mcpack";
 const addonName = "직업 생존 RPG.mcaddon";
-const packPath = path.join(dist, packName);
+const behaviorPackPath = path.join(dist, behaviorPackName);
+const resourcePackPath = path.join(dist, resourcePackName);
 const addonPath = path.join(dist, addonName);
+const resourceArchivePath = path.join(root, "resource_pack", "Volcano_RPG_Resource_Pack_Icons_v1.0.2.zip");
+const expectedOreIds = [
+  "rpg:abyss_crystal_ore", "rpg:ancient_ore", "rpg:demon_ore",
+  "rpg:flame_stone_ore", "rpg:magic_crystal_ore", "rpg:sunstone_ore"
+];
 
 function ensureFile(file) {
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    throw new Error(`필수 파일을 찾을 수 없습니다: ${path.relative(root, file)}`);
+    throw new Error("필수 파일을 찾을 수 없습니다: " + path.relative(root, file));
   }
+}
+function parseJson(data, label) {
+  try { return JSON.parse(data.toString("utf8")); }
+  catch (error) { throw new Error(label + " JSON을 읽을 수 없습니다: " + error.message); }
+}
+function addDirectory(zip, localPath, archivePath) {
+  if (!fs.existsSync(localPath)) throw new Error("필수 폴더를 찾을 수 없습니다: " + path.relative(root, localPath));
+  zip.addLocalFolder(localPath, archivePath);
+}
+function buildResourcePack() {
+  ensureFile(resourceArchivePath);
+  const sourceZip = new AdmZip(resourceArchivePath);
+  const entries = sourceZip.getEntries();
+  const manifestEntry = entries.find((entry) =>
+    !entry.isDirectory && entry.entryName.replace(/\\/g, "/").endsWith("/manifest.json")
+  );
+  if (!manifestEntry) throw new Error("리소스팩 ZIP 안에서 manifest.json을 찾을 수 없습니다.");
+
+  const normalizedManifestPath = manifestEntry.entryName.replace(/\\/g, "/");
+  const rootPrefix = normalizedManifestPath.slice(0, -"manifest.json".length);
+  const resourcePack = new AdmZip();
+  for (const entry of entries) {
+    const entryName = entry.entryName.replace(/\\/g, "/");
+    if (entry.isDirectory || !entryName.startsWith(rootPrefix)) continue;
+    const relativePath = entryName.slice(rootPrefix.length);
+    if (!relativePath || relativePath.startsWith("../")) continue;
+    resourcePack.addFile(relativePath, entry.getData());
+  }
+
+  const rpManifest = parseJson(resourcePack.getEntry("manifest.json").getData(), "리소스팩 manifest.json");
+  const rpBlocks = parseJson(resourcePack.getEntry("blocks.json").getData(), "리소스팩 blocks.json");
+  parseJson(resourcePack.getEntry("textures/terrain_texture.json").getData(), "리소스팩 terrain_texture.json");
+  parseJson(resourcePack.getEntry("textures/item_texture.json").getData(), "리소스팩 item_texture.json");
+
+  for (const id of expectedOreIds) {
+    if (!Object.prototype.hasOwnProperty.call(rpBlocks, id)) {
+      throw new Error("리소스팩 blocks.json에 " + id + " 항목이 없습니다.");
+    }
+  }
+  if (!rpManifest.header || !rpManifest.header.uuid || !Array.isArray(rpManifest.header.version)) {
+    throw new Error("리소스팩 manifest.json의 header UUID/version이 올바르지 않습니다.");
+  }
+  return { resourcePack, rpManifest };
+}
+function verifyMcpack(filePath, requiredEntries) {
+  const zip = new AdmZip(filePath);
+  const names = new Set(zip.getEntries().map((entry) => entry.entryName.replace(/\\/g, "/")));
+  for (const name of requiredEntries) {
+    if (!names.has(name)) throw new Error(path.basename(filePath) + " 내부에 " + name + " 파일이 없습니다.");
+  }
+  return zip;
 }
 
 ensureFile(path.join(root, "manifest.json"));
+ensureFile(path.join(root, "build.js"));
 execFileSync(process.execPath, [path.join(root, "build.js")], { stdio: "inherit" });
 ensureFile(path.join(root, "main.js"));
+
+const { resourcePack, rpManifest } = buildResourcePack();
+const behaviorManifest = parseJson(fs.readFileSync(path.join(root, "manifest.json")), "행동팩 manifest.json");
+behaviorManifest.dependencies = behaviorManifest.dependencies || [];
+const resourceDependency = { uuid: rpManifest.header.uuid, version: rpManifest.header.version };
+const existingDependencyIndex = behaviorManifest.dependencies.findIndex((dependency) => dependency.uuid === resourceDependency.uuid);
+if (existingDependencyIndex >= 0) behaviorManifest.dependencies[existingDependencyIndex] = resourceDependency;
+else behaviorManifest.dependencies.push(resourceDependency);
 
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 
-// A .mcpack is a ZIP whose root contains manifest.json and main.js.
-const pack = new AdmZip();
-pack.addLocalFile(path.join(root, "manifest.json"));
-pack.addLocalFile(path.join(root, "main.js"));
-pack.writeZip(packPath);
+const behaviorPack = new AdmZip();
+behaviorPack.addFile("manifest.json", Buffer.from(JSON.stringify(behaviorManifest, null, 2) + "\n"));
+behaviorPack.addLocalFile(path.join(root, "main.js"));
+addDirectory(behaviorPack, path.join(root, "blocks"), "blocks");
+addDirectory(behaviorPack, path.join(root, "loot_tables"), "loot_tables");
+behaviorPack.writeZip(behaviorPackPath);
 
-// A .mcaddon is a ZIP containing installable .mcpack files.
+resourcePack.writeZip(resourcePackPath);
+verifyMcpack(behaviorPackPath, [
+  "manifest.json", "main.js",
+  "blocks/abyss_crystal_ore.json", "blocks/ancient_ore.json", "blocks/demon_ore.json",
+  "blocks/flame_stone_ore.json", "blocks/magic_crystal_ore.json", "blocks/sunstone_ore.json",
+  "loot_tables/blocks/no_drop.json"
+]);
+verifyMcpack(resourcePackPath, ["manifest.json", "blocks.json", "textures/terrain_texture.json", "textures/item_texture.json"]);
+
 const addon = new AdmZip();
-addon.addLocalFile(packPath);
+addon.addLocalFile(behaviorPackPath);
+addon.addLocalFile(resourcePackPath);
 addon.writeZip(addonPath);
+const addonCheck = new AdmZip(addonPath);
+const addonEntries = new Set(addonCheck.getEntries().map((entry) => entry.entryName));
+if (!addonEntries.has(behaviorPackName) || !addonEntries.has(resourcePackName)) {
+  throw new Error(".mcaddon 안에 행동팩과 리소스팩이 모두 들어 있지 않습니다.");
+}
 
-console.log("설치 파일 생성 완료:");
-console.log(path.relative(root, packPath));
+console.log("설치 파일 생성 및 내부 구조 검사 완료:");
+console.log(path.relative(root, behaviorPackPath));
+console.log(path.relative(root, resourcePackPath));
 console.log(path.relative(root, addonPath));
