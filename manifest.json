@@ -28,7 +28,7 @@
     {
       "type": "script",
       "language": "javascript",
-      "entry": "main.js",
+      "entry": "scripts/main.js",
       "uuid": "c91e3a57-2d84-46b1-a5f0-8e7c3d9b2f60",
       "version": [
         1,
