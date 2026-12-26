@@ -28,8 +28,6 @@ const TOWN_SHOPS = {
       ["minecraft:copper_ingot", "구리 주괴", 16],
       ["minecraft:raw_iron", "철 원석", 18],
       ["minecraft:iron_ingot", "철 주괴", 32],
-      ["minecraft:raw_gold", "금 원석", 30],
-      ["minecraft:gold_ingot", "금 주괴", 48]
     ],
     buys: [
       ["minecraft:coal", "석탄", 4],
@@ -540,19 +538,39 @@ function showRepairNpc(player) {
 }
 function showExplorerMapAccess(player) {
   const data = loadExplorerMapData();
-  const creators = Object.keys(data).filter(id => {
-    const row = data[id];
-    return row && (id === player.id || (row.shared || []).includes(player.id));
-  });
-  if (!creators.length) {
-    player.sendMessage("§7현재 열람할 수 있는 탐험가 지도가 없습니다. 탐험가에게 지도를 공유받으세요.");
-    return;
+  const creators = Object.keys(data).filter(id => id !== player.id && data[id]);
+  const own = Boolean(data[player.id]);
+  const form = new ActionFormData().title("§d탐험 지도")
+    .body("탐험가가 방문한 지역이 기록된 지도입니다. 다른 탐험가의 지도 이용권은 40G입니다.");
+  if (own) form.button("§a내 탐험 지도 · " + (data[player.id].cells?.length || 0) + "구역");
+  for (const id of creators) {
+    const shared = (data[id].shared || []).includes(player.id);
+    form.button((shared ? "§a열람" : "§e40G 구매") + " · 탐험가 지도 (" + (data[id].cells?.length || 0) + "구역)");
   }
-  const form = new ActionFormData().title("§d탐험 지도");
-  for (const id of creators) form.button(`탐험가 지도 · 발견 ${data[id].cells?.length || 0}구역`);
-  form.show(player).then(r => {
-    if (r.canceled || !creators[r.selection]) return;
-    showExplorerMap(player, creators[r.selection]);
+  form.button("§7닫기");
+  form.show(player).then(result => {
+    if (result.canceled) return;
+    if (own && result.selection === 0) {
+      showExplorerMap(player, player.id);
+      return;
+    }
+    const creator = creators[result.selection - (own ? 1 : 0)];
+    if (!creator) return;
+    const row = data[creator];
+    if ((row.shared || []).includes(player.id)) {
+      showExplorerMap(player, creator);
+      return;
+    }
+    if (getTownMoney(player) < 40) {
+      player.sendMessage("§c탐험 지도 이용권은 40G입니다.");
+      return;
+    }
+    changeTownMoney(player, -40);
+    if (!Array.isArray(row.shared)) row.shared = [];
+    row.shared.push(player.id);
+    saveExplorerMapData(data);
+    player.sendMessage("§a탐험 지도 이용권을 구매했습니다.");
+    showExplorerMap(player, creator);
   });
 }
 function loadExplorerMapData() {
