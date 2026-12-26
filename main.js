@@ -752,6 +752,7 @@ function showTradeChannelMenu(player, channelKey) {
   const offer = loadTradeOffer(channelKey);
   const isProcessing = offer && offer.status === "processing";
   const isOwner = offer && offer.ownerId === player.id;
+  const isCounterpart = offer && offer.ownerJob !== job;
 
   const body = isProcessing
     ? `${channel.desc}\n\n§e거래 처리 중입니다. 잠시 후 다시 확인하세요.`
@@ -765,7 +766,7 @@ function showTradeChannelMenu(player, channelKey) {
     form.button("§a[거래 등록] 아이템 올리기");
   } else if (isOwner) {
     form.button("§c[거래 취소] 아이템 돌려받기");
-  } else if (canAccessChannel(job, channelKey)) {
+  } else if (isCounterpart) {
     form.button("§b[거래 수락] 아이템 받기");
   }
 
@@ -781,7 +782,7 @@ function showTradeChannelMenu(player, channelKey) {
       cancelTradeOffer(player, channelKey);
       return;
     }
-    if (offer && !isProcessing && !isOwner && result.selection === 0) {
+    if (offer && !isProcessing && isCounterpart && result.selection === 0) {
       acceptTradeOffer(player, channelKey);
       return;
     }
@@ -894,6 +895,7 @@ function showTradeDepositMenu(player, channelKey, page = 0) {
         nameTag: fresh.nameTag || "",
         ownerId: player.id,
         ownerName: player.name,
+        ownerJob: job,
         createdAt: Date.now()
       };
 
@@ -962,8 +964,8 @@ function acceptTradeOffer(player, channelKey) {
     showTradeChannelMenu(player, channelKey);
     return;
   }
-  if (offer.ownerId === player.id) {
-    notify(player, "§c자신이 등록한 거래는 수락할 수 없습니다.");
+  if (offer.ownerId === player.id || offer.ownerJob === job) {
+    notify(player, "§c상대 직업 플레이어만 이 거래를 수락할 수 있습니다.");
     return;
   }
 
