@@ -102,8 +102,10 @@ const TOWN_SHOPS = {
   },
   general: {
     title: "잡화상",
-    greeting: "탐험가의 탐험 지도를 취급하고 몬스터 부산물을 매입합니다.",
-    sells: [],
+    greeting: "에너지 드링크와 탐험 지도를 취급하고 몬스터 부산물을 매입합니다.",
+    sells: [
+      ["minecraft:honey_bottle", "§b에너지 드링크", 15, "§b에너지 드링크"]
+    ],
     buys: [
       ["minecraft:rotten_flesh", "썩은 살점", 2],
       ["minecraft:bone", "뼈", 3],
@@ -562,7 +564,7 @@ function removeItemsFromInventory(inventory, typeId, amount) {
   return remaining === 0;
 }
 function showTownTradeQuantity(player, shopId, mode, itemData) {
-  const [typeId, name, basePrice] = itemData;
+  const [typeId, name, basePrice, customName] = itemData;
   const inventory = player.getComponent("minecraft:inventory")?.container;
   if (!inventory) return;
   const marketItem = getTownMarketItem(shopId, typeId);
@@ -594,7 +596,9 @@ function showTownTradeQuantity(player, shopId, mode, itemData) {
         player.sendMessage("§c자금이 부족합니다.");
         return;
       }
-      const leftover = inventory.addItem(new ItemStack(typeId, amount));
+      const purchasedItem = new ItemStack(typeId, amount);
+      if (customName) purchasedItem.nameTag = customName;
+      const leftover = inventory.addItem(purchasedItem);
       if (leftover) {
         player.sendMessage("§c인벤토리 공간이 부족합니다.");
         return;
