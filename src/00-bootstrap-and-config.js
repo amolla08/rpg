@@ -5,7 +5,6 @@ world.afterEvents.worldLoad.subscribe(() => {
 });
 
 const JOB_TAGS = ["miner", "farmer", "smith", "explorer"];
-const CHEST_UI_PREFIX = "§c§h§e§s§t§r";
 
 const JOB_INFO = {
   miner: {
@@ -94,12 +93,6 @@ const STORAGE_CHANNELS = {
     title: "§a농부 §f<-> §d탐험가 거래소",
     members: ["farmer", "explorer"],
     desc: "§a농부§f와 §d탐험가§f가 물품을 교환하는 직업 연계 거래 공간입니다."
-  },
-  public_warehouse: {
-    key: "storage_public_warehouse_v1",
-    title: "§e§l전체 공용창고",
-    members: ["miner", "farmer", "smith", "explorer"],
-    desc: "모든 직업이 자유롭게 물품을 보관하고 인출하는 공동 창고입니다."
   }
 };
 
