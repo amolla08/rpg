@@ -4130,6 +4130,7 @@ let TOWN_GENERATION_RUNNING = false;
 const TOWN_MONEY_KEY = "rpg_player_money_v1";
 const TOWN_FIRST_JOB_KEY = "rpg_first_job_reward_v1";
 const TOWN_GENERATED_KEY = "rpg_town_generated_v1";
+const TOWN_BASE_Y_KEY = "rpg_town_base_y_v1";
 const TOWN_NPC_TAG = "rpg_town_merchant";
 const TOWN_MAP_KEY = "rpg_explorer_map_data_v1";
 const TOWN_PROTECTED_AREAS = [
@@ -4463,6 +4464,7 @@ function buildTownGenerator() {
 
   // 대장장이 작업장과 수리 전용 구역 (수리 기능 Lv.20 잠금)
   buildTownBuilding(dimension, -58, -35, 21, 17, 7, "minecraft:polished_deepslate", "minecraft:deepslate_tiles", "대장장이 작업장");
+  buildTownBuilding(dimension, 64, 52, 13, 11, 5, "minecraft:stone_bricks", "minecraft:dark_oak_planks", "수리점");
   townSetBlock(dimension, -62, TOWN_BASE_Y + 1, -35, "minecraft:anvil");
   townSetBlock(dimension, -58, TOWN_BASE_Y + 1, -35, "minecraft:smithing_table");
   townSetBlock(dimension, -54, TOWN_BASE_Y + 1, -35, "minecraft:blast_furnace");
@@ -4501,7 +4503,7 @@ function buildTownGenerator() {
   spawnTownNpc(dimension, "food", 38, 34, "음식상");
   spawnTownNpc(dimension, "general", 58, 34, "잡화상");
   spawnTownNpc(dimension, "inn", 0, 54, "여관 주인");
-  spawnTownNpc(dimension, "repair", 66, 49, "수리 담당");
+  spawnTownNpc(dimension, "repair", 66, 58, "수리 담당");
   spawnTownNpc(dimension, "guild", 0, -40, "길드 안내원");
 
   try { world.setDynamicProperty(TOWN_GENERATED_KEY, true); } catch {}
@@ -4518,13 +4520,19 @@ function findTownSurfaceY(dimension) {
 }
 function startTownGeneration() {
   try {
-    if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true || TOWN_GENERATION_RUNNING) return;
+    if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
+      const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
+      if (typeof savedY === "number") TOWN_BASE_Y = savedY;
+      return;
+    }
+    if (TOWN_GENERATION_RUNNING) return;
     TOWN_GENERATION_RUNNING = true;
     const dimension = world.getDimension("overworld");
     // 생성 중 오류가 나면 다음 접속 때 재시도할 수 있도록 마지막에 완료 플래그를 기록한다.
     system.runTimeout(() => {
       try {
         TOWN_BASE_Y = findTownSurfaceY(dimension);
+        world.setDynamicProperty(TOWN_BASE_Y_KEY, TOWN_BASE_Y);
         buildTownGenerator();
       } catch (error) {
         TOWN_GENERATION_RUNNING = false;
@@ -4555,7 +4563,6 @@ function handleTownFirstSpawn(player, initialSpawn) {
   system.runTimeout(() => {
     try {
       teleportToTown(player);
-      if (!getJob(player)) showJobSelectMenu(player);
     } catch {}
   }, 80);
 }
@@ -4803,10 +4810,7 @@ function showGuildMenu(player) {
 
 
 // Town NPC interactions and player services
-world.afterEvents.playerInteractWithEntity.subscribe((event) => {
-  const player = event.player;
-  const target = event.target;
-  if (!player || !target || !target.hasTag(TOWN_NPC_TAG)) return;
+function openTownNpcMenu(player, target) {
   const tags = target.getTags();
   if (tags.includes("town_npc_mineral")) showTownShopMenu(player, "mineral");
   else if (tags.includes("town_npc_seeds")) showTownShopMenu(player, "seeds");
@@ -4815,6 +4819,15 @@ world.afterEvents.playerInteractWithEntity.subscribe((event) => {
   else if (tags.includes("town_npc_inn")) showInnMenu(player);
   else if (tags.includes("town_npc_repair")) showRepairNpc(player);
   else if (tags.includes("town_npc_guild")) showGuildMenu(player);
+}
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+  const player = event.player;
+  const target = event.target;
+  if (!player || !target || !target.hasTag(TOWN_NPC_TAG)) return;
+  event.cancel = true;
+  system.run(() => {
+    try { openTownNpcMenu(player, target); } catch {}
+  });
 });
 
 system.runInterval(() => {
