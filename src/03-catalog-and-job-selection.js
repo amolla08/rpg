@@ -182,6 +182,44 @@ function showJobSelectMenu(player) {
   });
 }
 
+
+function showJobDetailMenu(player, jobKey) {
+  const info = JOB_INFO[jobKey];
+  if (!info) {
+    player.sendMessage("§c[직업 메뉴] 올바르지 않은 직업입니다.");
+    return;
+  }
+
+  const owner = getJobOwner(jobKey, player);
+  const currentJob = getJob(player);
+  const unavailable = !!owner;
+  const form = new ActionFormData()
+    .title(`${info.color}§l${info.name}`)
+    .body(`${info.detail}\n\n§e요약: §f${info.summary}\n${unavailable
+      ? `§c이미 ${owner.name}님이 선택한 직업입니다.`
+      : currentJob === jobKey
+        ? "§a현재 선택한 직업입니다."
+        : "§e이 직업을 선택하시겠습니까?"}`)
+    .button(unavailable ? "§8이미 선택된 직업" : currentJob === jobKey ? "§a현재 직업" : "§a이 직업 선택")
+    .button("§7직업 목록으로 돌아가기");
+
+  form.show(player).then((res) => {
+    if (res.canceled) return;
+    if (res.selection === 1) {
+      showJobSelectMenu(player);
+      return;
+    }
+    if (res.selection !== 0 || unavailable) return;
+    if (setJob(player, jobKey)) {
+      player.sendMessage("§e[안내] §f직업 선택이 완료되었습니다.");
+    } else {
+      showJobSelectMenu(player);
+    }
+  }).catch((error) => {
+    console.warn(`[JobMenu] 직업 상세 메뉴 표시 실패: ${error}`);
+  });
+}
+
 const PLAYER_PLACED_CROPS_KEY = "player_placed_crops_v1";
 const MATURE_CROP_BREAKS = new Set();
 
