@@ -169,16 +169,15 @@ function showTradeChannelMenu(player, channelKey) {
 
   form.show(player).then((result) => {
     if (result.canceled) return;
-    const hasOfferAction = Boolean(offer);
-    if (!offer && result.selection === 0) {
+      if (!offer && result.selection === 0) {
       showTradeDepositMenu(player, channelKey);
       return;
     }
-    if (offer && isOwner && result.selection === 0) {
+    if (offer && !isProcessing && isOwner && result.selection === 0) {
       cancelTradeOffer(player, channelKey);
       return;
     }
-    if (offer && !isOwner && result.selection === 0) {
+    if (offer && !isProcessing && !isOwner && result.selection === 0) {
       acceptTradeOffer(player, channelKey);
       return;
     }
