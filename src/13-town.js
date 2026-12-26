@@ -343,6 +343,7 @@ function buildTownGenerator() {
 
   // 대장장이 작업장과 수리 전용 구역 (수리 기능 Lv.20 잠금)
   buildTownBuilding(dimension, -58, -35, 21, 17, 7, "minecraft:polished_deepslate", "minecraft:deepslate_tiles", "대장장이 작업장");
+  buildTownBuilding(dimension, 64, 52, 13, 11, 5, "minecraft:stone_bricks", "minecraft:dark_oak_planks", "수리점");
   townSetBlock(dimension, -62, TOWN_BASE_Y + 1, -35, "minecraft:anvil");
   townSetBlock(dimension, -58, TOWN_BASE_Y + 1, -35, "minecraft:smithing_table");
   townSetBlock(dimension, -54, TOWN_BASE_Y + 1, -35, "minecraft:blast_furnace");
@@ -381,7 +382,7 @@ function buildTownGenerator() {
   spawnTownNpc(dimension, "food", 38, 34, "음식상");
   spawnTownNpc(dimension, "general", 58, 34, "잡화상");
   spawnTownNpc(dimension, "inn", 0, 54, "여관 주인");
-  spawnTownNpc(dimension, "repair", 66, 49, "수리 담당");
+  spawnTownNpc(dimension, "repair", 66, 58, "수리 담당");
   spawnTownNpc(dimension, "guild", 0, -40, "길드 안내원");
 
   try { world.setDynamicProperty(TOWN_GENERATED_KEY, true); } catch {}
@@ -435,7 +436,6 @@ function handleTownFirstSpawn(player, initialSpawn) {
   system.runTimeout(() => {
     try {
       teleportToTown(player);
-      if (!getJob(player)) showJobSelectMenu(player);
     } catch {}
   }, 80);
 }
@@ -683,10 +683,7 @@ function showGuildMenu(player) {
 
 
 // Town NPC interactions and player services
-world.afterEvents.playerInteractWithEntity.subscribe((event) => {
-  const player = event.player;
-  const target = event.target;
-  if (!player || !target || !target.hasTag(TOWN_NPC_TAG)) return;
+function openTownNpcMenu(player, target) {
   const tags = target.getTags();
   if (tags.includes("town_npc_mineral")) showTownShopMenu(player, "mineral");
   else if (tags.includes("town_npc_seeds")) showTownShopMenu(player, "seeds");
@@ -695,6 +692,15 @@ world.afterEvents.playerInteractWithEntity.subscribe((event) => {
   else if (tags.includes("town_npc_inn")) showInnMenu(player);
   else if (tags.includes("town_npc_repair")) showRepairNpc(player);
   else if (tags.includes("town_npc_guild")) showGuildMenu(player);
+}
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+  const player = event.player;
+  const target = event.target;
+  if (!player || !target || !target.hasTag(TOWN_NPC_TAG)) return;
+  event.cancel = true;
+  system.run(() => {
+    try { openTownNpcMenu(player, target); } catch {}
+  });
 });
 
 system.runInterval(() => {
