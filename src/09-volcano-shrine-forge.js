@@ -28,12 +28,14 @@ const VOLCANO_FORGE_AREA = {
     maxZ: 704
   },
 
-  // 용암 통로
+  // 자동문 바로 위의 수직 용암 통로(기반암으로 완전 밀폐)
   lavaCorridor: {
-    minX: 729,
-    maxX: 737,
+    minX: 721,
+    maxX: 725,
     minZ: 698,
-    maxZ: 702
+    maxZ: 702,
+    minY: 208,
+    maxY: 232
   }
 };
 
