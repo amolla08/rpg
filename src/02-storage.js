@@ -1,12 +1,10 @@
-// 직업 간 양방향 연계 공용 창고 시스템 (총 6개 + Chest UI 지원)
 // ==========================================
-function formatItemName(typeId, nameTag) {
-  if (nameTag) return nameTag;
-  const clean = typeId.replace("minecraft:", "").replaceAll("_", " ");
-  return clean.replace(/\b\w/g, (c) => c.toUpperCase());
-}
+// 직업 연계 거래소 (6개 채널, 채널당 거래 슬롯 1개)
+// 거래 등록자는 아이템을 슬롯에 예치하고, 상대 직업 플레이어가 내용을 확인한 뒤 수락한다.
+// 수락 전에는 아이템이 지급되지 않으며, 등록자는 언제든 취소해 돌려받을 수 있다.
+// ==========================================
 
-const STORAGE_PAGE_SIZE = 12;
+const TRADE_PAGE_SIZE = 12;
 
 function getAccessibleChannels(job) {
   if (!job) return [];
@@ -16,422 +14,361 @@ function getAccessibleChannels(job) {
 }
 
 function canAccessChannel(job, channelKey) {
-  const ch = STORAGE_CHANNELS[channelKey];
-  return Boolean(ch && job && ch.members.includes(job));
+  const channel = STORAGE_CHANNELS[channelKey];
+  return Boolean(channel && job && channel.members.includes(job));
 }
 
-function loadStorage(channelKey) {
-  const ch = STORAGE_CHANNELS[channelKey];
-  if (!ch) return [];
-  try {
-    const raw = world.getDynamicProperty(ch.key);
-    if (typeof raw === "string") return JSON.parse(raw);
-  } catch {}
-  return [];
+function getTradeOfferKey(channelKey) {
+  const channel = STORAGE_CHANNELS[channelKey];
+  return channel ? `${channel.key}_offer_v2` : null;
 }
 
-function saveStorage(channelKey, items) {
-  const ch = STORAGE_CHANNELS[channelKey];
-  if (!ch) return;
+function loadTradeOffer(channelKey) {
+  const key = getTradeOfferKey(channelKey);
+  if (!key) return null;
   try {
-    world.setDynamicProperty(ch.key, JSON.stringify(items));
-  } catch {}
-}
-
-// 실제 상자형 창고: 베타 VirtualContainer를 사용한다.
-// 채널마다 하나의 가상 컨테이너를 공유해 여러 플레이어가 같은 창고를 함께 본다.
-const VIRTUAL_STORAGE_SIZE = 54;
-const VIRTUAL_STORAGE_CONTAINERS = new Map();
-const VIRTUAL_STORAGE_CHANNELS = new Map();
-const VIRTUAL_STORAGE_OVERFLOW = new Map();
-
-function getVirtualStackLimit(typeId) {
-  try {
-    return Math.max(1, new ItemStack(typeId, 1).maxAmount || 64);
+    const raw = world.getDynamicProperty(key);
+    if (typeof raw !== "string" || !raw) return null;
+    const offer = JSON.parse(raw);
+    if (
+      !offer ||
+      typeof offer.typeId !== "string" ||
+      !Number.isInteger(offer.amount) ||
+      offer.amount < 1 ||
+      typeof offer.ownerId !== "string"
+    ) return null;
+    return offer;
   } catch {
-    return 64;
+    return null;
   }
 }
 
-function mergeStorageEntries(primaryItems, overflowItems = []) {
-  const merged = new Map();
-  for (const item of [...primaryItems, ...overflowItems]) {
-    if (!item || typeof item.typeId !== "string") continue;
-    const amount = Math.max(0, Math.floor(Number(item.amount) || 0));
-    if (amount <= 0) continue;
-    const nameTag = item.nameTag || "";
-    const key = `${item.typeId}|${nameTag}`;
-    const existing = merged.get(key);
-    if (existing) existing.amount += amount;
-    else merged.set(key, { typeId: item.typeId, amount, nameTag });
+function saveTradeOffer(channelKey, offer) {
+  const key = getTradeOfferKey(channelKey);
+  if (!key) return false;
+  try {
+    if (offer) world.setDynamicProperty(key, JSON.stringify(offer));
+    else world.setDynamicProperty(key, undefined);
+    return true;
+  } catch (error) {
+    console.warn(`[직업 거래소] 거래 정보 저장 실패(${channelKey}): ${error}`);
+    return false;
   }
-  return [...merged.values()];
 }
 
-function readVirtualContainerItems(container) {
-  const items = [];
-  for (let slot = 0; slot < container.size; slot++) {
-    const item = container.getItem(slot);
+function formatTradeItemName(typeId, nameTag) {
+  if (nameTag) return nameTag;
+  const clean = typeId.replace("minecraft:", "").replaceAll("_", " ");
+  return clean.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function getPlayerInventory(player) {
+  return player.getComponent("minecraft:inventory")?.container;
+}
+
+// 보수적으로 빈 슬롯만 계산해 수락/취소 시 아이템 일부 지급을 방지한다.
+function hasRoomForTradeStack(container, typeId, amount) {
+  if (!container) return false;
+  try {
+    const maxAmount = Math.max(1, new ItemStack(typeId, 1).maxAmount || 64);
+    let emptySlots = 0;
+    for (let i = 0; i < container.size; i++) {
+      if (!container.getItem(i)) emptySlots++;
+    }
+    return emptySlots * maxAmount >= amount;
+  } catch {
+    return false;
+  }
+}
+
+function giveTradeStack(player, offer) {
+  const inventory = getPlayerInventory(player);
+  if (!inventory || !hasRoomForTradeStack(inventory, offer.typeId, offer.amount)) {
+    notify(player, "§c인벤토리 공간이 부족합니다. 빈 슬롯을 확보한 뒤 다시 시도하세요.");
+    return false;
+  }
+
+  try {
+    const stack = new ItemStack(offer.typeId, offer.amount);
+    if (offer.nameTag) stack.nameTag = offer.nameTag;
+    const leftover = inventory.addItem(stack);
+    if (leftover) {
+      // 예상치 못한 잔여분이 생기면 거래를 완료 처리하지 않는다.
+      // 빈 슬롯 기준 사전 검사로 정상 환경에서는 발생하지 않아야 한다.
+      notify(player, "§c아이템 지급을 완료하지 못했습니다. 거래는 유지됩니다.");
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn(`[직업 거래소] 아이템 지급 실패: ${error}`);
+    notify(player, "§c아이템 지급 중 오류가 발생했습니다. 거래는 유지됩니다.");
+    return false;
+  }
+}
+
+function showStorageMenu(player) {
+  const job = getJob(player);
+  const channels = getAccessibleChannels(job);
+
+  if (channels.length === 0) {
+    notify(player, "§c직업을 먼저 선택해야 직업 연계 거래소를 이용할 수 있습니다.");
+    showJobSelectMenu(player);
+    return;
+  }
+
+  const form = new ActionFormData()
+    .title("§6§l직업 연계 거래소")
+    .body("함께 이용할 수 있는 직업 거래소를 선택하세요. 각 거래소에는 거래 슬롯이 하나 있습니다.");
+
+  for (const key of channels) {
+    const channel = STORAGE_CHANNELS[key];
+    const offer = loadTradeOffer(key);
+    form.button(`${channel.title}\n${offer ? "§e거래 등록됨" : "§7비어 있음"}`);
+  }
+  form.button("§7뒤로 가기");
+
+  form.show(player).then((result) => {
+    if (result.canceled) return;
+    if (result.selection >= channels.length) {
+      showJobSelectMenu(player);
+      return;
+    }
+    showTradeChannelMenu(player, channels[result.selection]);
+  });
+}
+
+function showTradeChannelMenu(player, channelKey) {
+  const job = getJob(player);
+  if (!canAccessChannel(job, channelKey)) {
+    notify(player, "§c이 거래소에 접근할 권한이 없습니다.");
+    return;
+  }
+
+  const channel = STORAGE_CHANNELS[channelKey];
+  const offer = loadTradeOffer(channelKey);
+  const isOwner = offer && offer.ownerId === player.id;
+
+  const body = offer
+    ? `${channel.desc}\n\n§f등록 물품: §e${formatTradeItemName(offer.typeId, offer.nameTag)}\n§f수량: §e${offer.amount}개\n§f등록자: §e${offer.ownerName || "알 수 없음"}\n\n${isOwner ? "§a내가 등록한 거래입니다." : "§7내용을 확인하고 수락할 수 있습니다."}`
+    : `${channel.desc}\n\n§7현재 등록된 거래가 없습니다.`;
+
+  const form = new ActionFormData().title(channel.title).body(body);
+
+  if (!offer) {
+    form.button("§a[거래 등록] 아이템 올리기");
+  } else if (isOwner) {
+    form.button("§c[거래 취소] 아이템 돌려받기");
+  } else if (canAccessChannel(job, channelKey)) {
+    form.button("§b[거래 수락] 아이템 받기");
+  }
+
+  form.button("§7거래소 목록으로");
+
+  form.show(player).then((result) => {
+    if (result.canceled) return;
+    const hasOfferAction = Boolean(offer);
+    if (!offer && result.selection === 0) {
+      showTradeDepositMenu(player, channelKey);
+      return;
+    }
+    if (offer && isOwner && result.selection === 0) {
+      cancelTradeOffer(player, channelKey);
+      return;
+    }
+    if (offer && !isOwner && result.selection === 0) {
+      acceptTradeOffer(player, channelKey);
+      return;
+    }
+    showStorageMenu(player);
+  });
+}
+
+function showTradeDepositMenu(player, channelKey, page = 0) {
+  const job = getJob(player);
+  if (!canAccessChannel(job, channelKey)) {
+    notify(player, "§c이 거래소에 물품을 등록할 권한이 없습니다.");
+    return;
+  }
+  if (loadTradeOffer(channelKey)) {
+    notify(player, "§c이미 등록된 거래가 있습니다.");
+    showTradeChannelMenu(player, channelKey);
+    return;
+  }
+
+  const inventory = getPlayerInventory(player);
+  if (!inventory) return;
+
+  const slots = [];
+  for (let slot = 0; slot < inventory.size; slot++) {
+    const item = inventory.getItem(slot);
     if (!item) continue;
-    items.push({
+    slots.push({
+      slot,
       typeId: item.typeId,
       amount: item.amount,
       nameTag: item.nameTag || ""
     });
   }
-  return items;
-}
 
-function persistVirtualStorage(channelKey, container) {
-  try {
-    const overflow = VIRTUAL_STORAGE_OVERFLOW.get(channelKey) || [];
-    saveStorage(channelKey, mergeStorageEntries(readVirtualContainerItems(container), overflow));
-  } catch (error) {
-    console.warn(`[직업 창고] 저장 실패(${channelKey}): ${error}`);
-  }
-}
-
-function createVirtualStorage(channelKey) {
-  const ch = STORAGE_CHANNELS[channelKey];
-  if (!world.virtualContainerManager?.create) {
-    throw new Error("이 Minecraft 버전에서는 VirtualContainer API를 지원하지 않습니다.");
-  }
-  const container = world.virtualContainerManager.create({
-    size: VIRTUAL_STORAGE_SIZE,
-    title: ch.title
-  });
-  const storedItems = loadStorage(channelKey);
-  const overflow = [];
-  let slot = 0;
-
-  for (const entry of storedItems) {
-    let remaining = Math.max(0, Math.floor(Number(entry.amount) || 0));
-    if (!remaining || typeof entry.typeId !== "string") continue;
-    const stackLimit = getVirtualStackLimit(entry.typeId);
-
-    while (remaining > 0 && slot < VIRTUAL_STORAGE_SIZE) {
-      const amount = Math.min(stackLimit, remaining);
-      try {
-        const stack = new ItemStack(entry.typeId, amount);
-        if (entry.nameTag) stack.nameTag = entry.nameTag;
-        container.setItem(slot++, stack);
-        remaining -= amount;
-      } catch {
-        // 유효하지 않은 아이템 데이터는 삭제하지 않고 초과 보관 목록에 남긴다.
-        break;
-      }
-    }
-    if (remaining > 0) {
-      overflow.push({ typeId: entry.typeId, amount: remaining, nameTag: entry.nameTag || "" });
-    }
-  }
-
-  VIRTUAL_STORAGE_OVERFLOW.set(channelKey, overflow);
-  VIRTUAL_STORAGE_CONTAINERS.set(channelKey, container);
-  VIRTUAL_STORAGE_CHANNELS.set(container, channelKey);
-  return container;
-}
-
-function openVirtualStorage(player, channelKey) {
-  const job = getJob(player);
-  if (!canAccessChannel(job, channelKey)) {
-    notify(player, "§c이 창고에 접근할 권한이 없습니다.");
-    return;
-  }
-
-  try {
-    let container = VIRTUAL_STORAGE_CONTAINERS.get(channelKey);
-    if (!container || !container.isValid) {
-      container = createVirtualStorage(channelKey);
-    }
-    container.open(player);
-  } catch (error) {
-    notify(player, "§c상자형 창고를 열지 못했습니다. 잠시 후 다시 시도하세요.");
-    console.warn(`[직업 창고] 열기 실패(${channelKey}): ${error}`);
-  }
-}
-
-// VirtualContainer 이벤트는 일부 베타 API 환경에서만 제공된다.
-if (world.afterEvents.virtualContainerItemChange?.subscribe) {
-  world.afterEvents.virtualContainerItemChange.subscribe((event) => {
-    const channelKey = VIRTUAL_STORAGE_CHANNELS.get(event.container);
-    if (!channelKey) return;
-    // 플레이어가 상자 UI에서 아이템을 옮길 때마다 월드 저장 데이터에 즉시 반영한다.
-    persistVirtualStorage(channelKey, event.container);
-  });
-}
-
-if (world.afterEvents.virtualContainerClose?.subscribe) {
-  world.afterEvents.virtualContainerClose.subscribe((event) => {
-    const channelKey = VIRTUAL_STORAGE_CHANNELS.get(event.container);
-    if (!channelKey) return;
-    persistVirtualStorage(channelKey, event.container);
-
-    // 다른 플레이어가 보고 있지 않을 때만 메모리 컨테이너를 정리한다.
-    system.runTimeout(() => {
-      try {
-        if (event.container.getViewers().length === 0) {
-          VIRTUAL_STORAGE_CONTAINERS.delete(channelKey);
-          VIRTUAL_STORAGE_CHANNELS.delete(event.container);
-          VIRTUAL_STORAGE_OVERFLOW.delete(channelKey);
-        }
-      } catch {
-        VIRTUAL_STORAGE_CONTAINERS.delete(channelKey);
-        VIRTUAL_STORAGE_CHANNELS.delete(event.container);
-        VIRTUAL_STORAGE_OVERFLOW.delete(channelKey);
-      }
-    }, 1);
-  });
-}
-
-function showStorageMenu(player) {
-  const job = getJob(player);
-  const channels = getAccessibleChannels(job).sort((a, b) => a === "public_warehouse" ? -1 : b === "public_warehouse" ? 1 : 0);
-
-  if (channels.length === 0) {
-    notify(player, "§c직업을 먼저 선택해야 직업별 거래소와 공용창고를 이용할 수 있습니다.");
-    showJobSelectMenu(player);
-    return;
-  }
-
+  const pageCount = Math.max(1, Math.ceil(slots.length / TRADE_PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(page, pageCount - 1));
+  const visible = slots.slice(safePage * TRADE_PAGE_SIZE, (safePage + 1) * TRADE_PAGE_SIZE);
   const form = new ActionFormData()
-    .title("§6§l직업별 거래소 / 공용창고")
-    .body("직업 간 물품 교환소 또는 전체 공용창고를 선택하세요.");
+    .title("§a거래 물품 등록")
+    .body(`거래소에 올릴 아이템을 선택하세요.\n§e${slots.length}개 슬롯 · ${safePage + 1}/${pageCount} 페이지`);
 
-  for (const key of channels) {
-    const ch = STORAGE_CHANNELS[key];
-    const count = loadStorage(key).length;
-    form.button(`${ch.title} §e(${count}종)\n§7${ch.desc}`);
+  for (const entry of visible) {
+    form.button(`§f${formatTradeItemName(entry.typeId, entry.nameTag)}\n§a보유: ${entry.amount}개`);
   }
-  form.button("§7뒤로 가기");
+  if (safePage > 0) form.button("§b← 이전 페이지");
+  if (safePage < pageCount - 1) form.button("§b다음 페이지 →");
+  form.button("§7취소");
 
-  form.show(player).then((res) => {
-    if (res.canceled) return;
-    if (res.selection >= channels.length) {
-      showJobSelectMenu(player);
+  form.show(player).then((result) => {
+    if (result.canceled) return;
+    let navIndex = visible.length;
+    if (safePage > 0) {
+      if (result.selection === navIndex) {
+        showTradeDepositMenu(player, channelKey, safePage - 1);
+        return;
+      }
+      navIndex++;
+    }
+    if (safePage < pageCount - 1) {
+      if (result.selection === navIndex) {
+        showTradeDepositMenu(player, channelKey, safePage + 1);
+        return;
+      }
+      navIndex++;
+    }
+    if (result.selection === navIndex) {
+      showTradeChannelMenu(player, channelKey);
       return;
     }
-    openVirtualStorage(player, channels[res.selection]);
-  });
-}
+    if (result.selection < 0 || result.selection >= visible.length) return;
 
-function showChannelMenu(player, channelKey) {
-  const job = getJob(player);
-  if (!canAccessChannel(job, channelKey)) {
-    notify(player, "§c이 창고에 접근할 권한이 없습니다.");
-    return;
-  }
-
-  const ch = STORAGE_CHANNELS[channelKey];
-  const storage = loadStorage(channelKey);
-
-  const form = new ActionFormData()
-    .title(ch.title)
-    .body(`${ch.desc}\n현재 보관 중인 아이템 종류: §e${storage.length}개`);
-
-  form.button("§a[보관하기] 내 인벤토리 아이템 넣기");
-  form.button(`§b[꺼내기] 창고 보기 (${storage.length}종)`);
-  form.button("§7뒤로 가기");
-
-  form.show(player).then((res) => {
-    if (res.canceled) return;
-    if (res.selection === 0) showDepositMenu(player, channelKey);
-    else if (res.selection === 1) showWithdrawMenu(player, channelKey);
-    else showStorageMenu(player);
-  });
-}
-
-function showDepositMenu(player, channelKey, page = 0) {
-  const job = getJob(player);
-  if (!canAccessChannel(job, channelKey)) {
-    notify(player, "§c이 창고에 아이템을 보관할 권한이 없습니다.");
-    return;
-  }
-  const inv = player.getComponent("minecraft:inventory")?.container;
-  if (!inv) return;
-
-  const slots = [];
-  const ch = STORAGE_CHANNELS[channelKey];
-  for (let i = 0; i < inv.size; i++) {
-    const item = inv.getItem(i);
-    if (!item || item.typeId === "minecraft:paper") continue;
-    slots.push({ slot: i, typeId: item.typeId, amount: item.amount, nameTag: item.nameTag });
-  }
-
-  const pageCount = Math.max(1, Math.ceil(slots.length / STORAGE_PAGE_SIZE));
-  const safePage = Math.max(0, Math.min(page, pageCount - 1));
-  const visible = slots.slice(safePage * STORAGE_PAGE_SIZE, (safePage + 1) * STORAGE_PAGE_SIZE);
-  const form = new ActionFormData()
-    .title("§a보관하기")
-    .body(`${ch.title}\n§7넣을 아이템을 선택하세요.\n§e${slots.length}개 슬롯 · ${safePage + 1}/${pageCount} 페이지`);
-
-  for (const entry of visible) {
-    form.button(`§f${formatItemName(entry.typeId, entry.nameTag)}\n§a수량: ${entry.amount}개`);
-  }
-  if (safePage > 0) form.button("§b← 이전 페이지");
-  if (safePage < pageCount - 1) form.button("§b다음 페이지 →");
-  form.button("§7창고 메뉴로");
-
-  form.show(player).then((res) => {
-    if (res.canceled) return;
-    const selection = res.selection;
-    let navIndex = visible.length;
-    if (safePage > 0) {
-      if (selection === navIndex) { showDepositMenu(player, channelKey, safePage - 1); return; }
-      navIndex++;
+    const selected = visible[result.selection];
+    const current = inventory.getItem(selected.slot);
+    if (!current || current.typeId !== selected.typeId || current.amount !== selected.amount) {
+      notify(player, "§c인벤토리 내용이 변경되었습니다. 다시 선택하세요.");
+      showTradeDepositMenu(player, channelKey, safePage);
+      return;
     }
-    if (safePage < pageCount - 1) {
-      if (selection === navIndex) { showDepositMenu(player, channelKey, safePage + 1); return; }
-      navIndex++;
-    }
-    if (selection === navIndex) { showChannelMenu(player, channelKey); return; }
-    if (selection < 0 || selection >= visible.length) return;
 
-    const chosen = visible[selection];
-    const item = inv.getItem(chosen.slot);
-    if (!item) { showDepositMenu(player, channelKey, safePage); return; }
     const amountForm = new ActionFormData()
-      .title("§a보관 수량 선택")
-      .body(`§f${formatItemName(item.typeId, item.nameTag)} §e(보유: ${item.amount}개)`)
-      .button("§a1개 넣기")
-      .button(`§a전체(${item.amount}개) 넣기`)
+      .title("§a등록 수량 선택")
+      .body(`§f${formatTradeItemName(current.typeId, current.nameTag)}\n§7보유 수량: ${current.amount}개`)
+      .button("§a1개 등록")
+      .button(`§a전체 등록 (${current.amount}개)`)
       .button("§7취소");
 
-    amountForm.show(player).then((amtRes) => {
-      if (amtRes.canceled || amtRes.selection === 2) {
-        showDepositMenu(player, channelKey, safePage); return;
+    amountForm.show(player).then((amountResult) => {
+      if (amountResult.canceled || amountResult.selection === 2) {
+        showTradeDepositMenu(player, channelKey, safePage);
+        return;
       }
-      const currentItem = inv.getItem(chosen.slot);
-      if (!currentItem || currentItem.typeId !== chosen.typeId) {
-        showDepositMenu(player, channelKey, safePage); return;
+
+      if (loadTradeOffer(channelKey)) {
+        notify(player, "§c다른 플레이어가 먼저 거래를 등록했습니다.");
+        showTradeChannelMenu(player, channelKey);
+        return;
       }
-      const depositCount = amtRes.selection === 0 ? 1 : currentItem.amount;
-      const storage = loadStorage(channelKey);
-      const existing = storage.find((s) =>
-        s.typeId === currentItem.typeId && (s.nameTag || "") === (currentItem.nameTag || "")
-      );
-      if (existing) existing.amount += depositCount;
-      else storage.push({ typeId: currentItem.typeId, amount: depositCount, nameTag: currentItem.nameTag || "" });
-      saveStorage(channelKey, storage);
 
-      if (depositCount >= currentItem.amount) inv.setItem(chosen.slot, undefined);
-      else { currentItem.amount -= depositCount; inv.setItem(chosen.slot, currentItem); }
-      notify(player, `§a[보관 완료] ${formatItemName(chosen.typeId, chosen.nameTag)} x${depositCount}`);
-      showDepositMenu(player, channelKey, safePage);
-    });
-  });
-}
-
-function showWithdrawMenu(player, channelKey, page = 0) {
-  const job = getJob(player);
-  if (!canAccessChannel(job, channelKey)) {
-    notify(player, "§c이 창고에서 꺼낼 권한이 없습니다.");
-    return;
-  }
-  const ch = STORAGE_CHANNELS[channelKey];
-  const storage = loadStorage(channelKey);
-  const pageCount = Math.max(1, Math.ceil(storage.length / STORAGE_PAGE_SIZE));
-  const safePage = Math.max(0, Math.min(page, pageCount - 1));
-  const visible = storage.slice(safePage * STORAGE_PAGE_SIZE, (safePage + 1) * STORAGE_PAGE_SIZE);
-  const form = new ActionFormData()
-    .title("§b창고에서 꺼내기")
-    .body(`${ch.title}\n§7꺼낼 아이템을 선택하세요.\n§e총 ${storage.length}종 · ${safePage + 1}/${pageCount} 페이지`);
-
-  for (const entry of visible) {
-    form.button(`§f${formatItemName(entry.typeId, entry.nameTag)}\n§b보관 수량: ${entry.amount}개`);
-  }
-  if (safePage > 0) form.button("§b← 이전 페이지");
-  if (safePage < pageCount - 1) form.button("§b다음 페이지 →");
-  form.button("§7창고 메뉴로");
-
-  form.show(player).then((res) => {
-    if (res.canceled) return;
-    const selection = res.selection;
-    let navIndex = visible.length;
-    if (safePage > 0) {
-      if (selection === navIndex) { showWithdrawMenu(player, channelKey, safePage - 1); return; }
-      navIndex++;
-    }
-    if (safePage < pageCount - 1) {
-      if (selection === navIndex) { showWithdrawMenu(player, channelKey, safePage + 1); return; }
-      navIndex++;
-    }
-    if (selection === navIndex) { showChannelMenu(player, channelKey); return; }
-    if (selection < 0 || selection >= visible.length) return;
-
-    const entry = visible[selection];
-    const maxTake = Math.min(entry.amount, 64);
-    const amountForm = new ActionFormData()
-      .title("§b꺼낼 수량 선택")
-      .body(`§f${formatItemName(entry.typeId, entry.nameTag)} §e(남은 수량: ${entry.amount}개)`)
-      .button("§b1개 꺼내기")
-      .button(`§b최대(${maxTake}개) 꺼내기`)
-      .button("§7취소");
-
-    amountForm.show(player).then((amtRes) => {
-      if (amtRes.canceled || amtRes.selection === 2) {
-        showWithdrawMenu(player, channelKey, safePage); return;
+      const fresh = inventory.getItem(selected.slot);
+      if (!fresh || fresh.typeId !== selected.typeId || fresh.amount !== selected.amount) {
+        notify(player, "§c인벤토리 내용이 변경되었습니다. 다시 시도하세요.");
+        showTradeDepositMenu(player, channelKey, safePage);
+        return;
       }
-      const freshStorage = loadStorage(channelKey);
-      const targetIndex = freshStorage.findIndex((s) =>
-        s.typeId === entry.typeId && (s.nameTag || "") === (entry.nameTag || "")
-      );
-      if (targetIndex === -1 || freshStorage[targetIndex].amount <= 0) {
-        notify(player, "§c다른 사람이 이미 꺼내갔습니다.");
-        showWithdrawMenu(player, channelKey, safePage); return;
+
+      const amount = amountResult.selection === 0 ? 1 : fresh.amount;
+      const offer = {
+        typeId: fresh.typeId,
+        amount,
+        nameTag: fresh.nameTag || "",
+        ownerId: player.id,
+        ownerName: player.name,
+        createdAt: Date.now()
+      };
+
+      // 먼저 거래 데이터를 저장하고, 성공한 경우에만 인벤토리에서 예치한다.
+      if (!saveTradeOffer(channelKey, offer)) {
+        notify(player, "§c거래 등록에 실패했습니다. 아이템은 인벤토리에 남아 있습니다.");
+        return;
       }
-      const target = freshStorage[targetIndex];
-      const takeCount = amtRes.selection === 0 ? 1 : Math.min(target.amount, 64);
-      const inv = player.getComponent("minecraft:inventory")?.container;
-      if (!inv) return;
+
       try {
-        const stack = new ItemStack(target.typeId, takeCount);
-        if (target.nameTag) stack.nameTag = target.nameTag;
-        const leftover = inv.addItem(stack);
-        const insertedCount = leftover ? takeCount - leftover.amount : takeCount;
-        if (insertedCount <= 0) {
-          notify(player, "§c인벤토리 공간이 부족합니다. 빈 슬롯을 만든 뒤 다시 시도하세요.");
-          showWithdrawMenu(player, channelKey, safePage); return;
+        if (amount >= fresh.amount) inventory.setItem(selected.slot, undefined);
+        else {
+          fresh.amount -= amount;
+          inventory.setItem(selected.slot, fresh);
         }
-        target.amount -= insertedCount;
-        if (target.amount <= 0) freshStorage.splice(targetIndex, 1);
-        saveStorage(channelKey, freshStorage);
-        notify(player, `§b[출고 완료] ${formatItemName(target.typeId, target.nameTag)} x${insertedCount}`);
-        if (leftover) notify(player, "§e인벤토리 공간이 부족해 들어갈 수 있는 수량만 꺼냈습니다.");
-      } catch {
-        notify(player, "§c아이템을 꺼내는 중 오류가 발생했습니다.");
+        notify(player, "§a거래 물품이 등록되었습니다. 상대 직업 플레이어가 수락할 때까지 안전하게 보관됩니다.");
+        showTradeChannelMenu(player, channelKey);
+      } catch (error) {
+        saveTradeOffer(channelKey, null);
+        console.warn(`[직업 거래소] 예치 실패: ${error}`);
+        notify(player, "§c예치 중 오류가 발생해 거래 등록을 취소했습니다.");
       }
-      showWithdrawMenu(player, channelKey, safePage);
     });
   });
 }
 
-function showJobDetailMenu(player, jobKey) {
-  const info = JOB_INFO[jobKey];
-  const owner = getJobOwner(jobKey, player);
-
-  if (owner) {
-    notify(player, `§c${info.name}은(는) 이미 ${owner.name}님이 선택했습니다!`);
-    showJobSelectMenu(player);
+function cancelTradeOffer(player, channelKey) {
+  const offer = loadTradeOffer(channelKey);
+  if (!offer || offer.ownerId !== player.id) {
+    notify(player, "§c취소할 수 있는 본인 거래가 없습니다.");
+    showTradeChannelMenu(player, channelKey);
     return;
   }
 
-  const form = new ActionFormData()
-    .title(`${info.color}${info.name}`)
-    .body(info.detail)
-    .button("§a이 직업 선택하기")
-    .button("§7뒤로 가기");
-
-  form.show(player).then((res) => {
-    if (res.canceled) return;
-    if (res.selection === 0) {
-      if (!setJob(player, jobKey)) {
-        showJobSelectMenu(player);
-      }
-    } else if (res.selection === 1) {
-      showJobSelectMenu(player);
-    }
-  });
+  if (!giveTradeStack(player, offer)) return;
+  if (!saveTradeOffer(channelKey, null)) {
+    // 저장 삭제에 실패하면 중복 수령을 막기 위해 지급된 아이템을 회수할 수 없으므로 완료를 알리지 않는다.
+    notify(player, "§c거래 상태 저장에 실패했습니다. 관리자 확인이 필요합니다.");
+    return;
+  }
+  notify(player, "§a거래가 취소되고 등록한 아이템을 돌려받았습니다.");
+  showTradeChannelMenu(player, channelKey);
 }
 
-// ==========================================
+function acceptTradeOffer(player, channelKey) {
+  const job = getJob(player);
+  if (!canAccessChannel(job, channelKey)) {
+    notify(player, "§c이 거래를 수락할 권한이 없습니다.");
+    return;
+  }
+
+  const offer = loadTradeOffer(channelKey);
+  if (!offer) {
+    notify(player, "§c이미 종료된 거래입니다.");
+    showTradeChannelMenu(player, channelKey);
+    return;
+  }
+  if (offer.ownerId === player.id) {
+    notify(player, "§c자신이 등록한 거래는 수락할 수 없습니다.");
+    return;
+  }
+
+  // 지급 전에 거래 슬롯을 잠가 재진입·중복 수령을 방지한다.
+  const lockedOffer = { ...offer, status: "processing", acceptedBy: player.id };
+  if (!saveTradeOffer(channelKey, lockedOffer)) {
+    notify(player, "§c거래를 잠글 수 없어 수락을 중단했습니다.");
+    return;
+  }
+
+  if (!giveTradeStack(player, offer)) {
+    saveTradeOffer(channelKey, offer);
+    return;
+  }
+
+  if (!saveTradeOffer(channelKey, null)) {
+    notify(player, "§c거래 완료 저장에 실패했습니다. 중복 지급 방지를 위해 거래 슬롯을 잠근 상태로 유지합니다.");
+    return;
+  }
+
+  notify(player, `§b[거래 완료] ${formatTradeItemName(offer.typeId, offer.nameTag)} x${offer.amount}개를 받았습니다.`);
+  const owner = world.getAllPlayers().find((candidate) => candidate.id === offer.ownerId);
+  if (owner) notify(owner, `§a[거래 완료] ${player.name}님이 등록 물품을 수락했습니다.`);
+  showTradeChannelMenu(player, channelKey);
+}
