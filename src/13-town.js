@@ -10,6 +10,7 @@ let TOWN_GENERATION_RUNNING = false;
 const TOWN_MONEY_KEY = "rpg_player_money_v1";
 const TOWN_FIRST_JOB_KEY = "rpg_first_job_reward_v1";
 const TOWN_GENERATED_KEY = "rpg_town_generated_v1";
+const TOWN_BASE_Y_KEY = "rpg_town_base_y_v1";
 const TOWN_NPC_TAG = "rpg_town_merchant";
 const TOWN_MAP_KEY = "rpg_explorer_map_data_v1";
 const TOWN_PROTECTED_AREAS = [
@@ -399,13 +400,19 @@ function findTownSurfaceY(dimension) {
 }
 function startTownGeneration() {
   try {
-    if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true || TOWN_GENERATION_RUNNING) return;
+    if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
+      const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
+      if (typeof savedY === "number") TOWN_BASE_Y = savedY;
+      return;
+    }
+    if (TOWN_GENERATION_RUNNING) return;
     TOWN_GENERATION_RUNNING = true;
     const dimension = world.getDimension("overworld");
     // 생성 중 오류가 나면 다음 접속 때 재시도할 수 있도록 마지막에 완료 플래그를 기록한다.
     system.runTimeout(() => {
       try {
         TOWN_BASE_Y = findTownSurfaceY(dimension);
+        world.setDynamicProperty(TOWN_BASE_Y_KEY, TOWN_BASE_Y);
         buildTownGenerator();
       } catch (error) {
         TOWN_GENERATION_RUNNING = false;
