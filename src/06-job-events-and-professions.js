@@ -5,6 +5,16 @@ world.beforeEvents.playerBreakBlock.subscribe((event) => {
   const blockId = block.typeId;
   const job = getJob(player);
 
+  if (typeof isTownProtectedLocation === "function" && isTownProtectedLocation(block.location)) {
+    const farmerHarvest = typeof isTownFarmLocation === "function" &&
+      isTownFarmLocation(block.location) && job === "farmer" && CROP_BLOCKS.has(blockId);
+    if (!farmerHarvest) {
+      event.cancel = true;
+      notify(player, "§c[마을 보호] 마을 건축물과 시설은 파괴할 수 없습니다.");
+      return;
+    }
+  }
+
   if (!job) return;
 
   if (ORE_BLOCKS.has(blockId) && job !== "miner") {
@@ -119,7 +129,9 @@ function dropRandomInventorySlots(player, count = 3) {
     const occupiedSlots = [];
 
     for (let i = 0; i < inventory.size; i++) {
-      if (inventory.getItem(i)) {
+      const candidate = inventory.getItem(i);
+      // 직업 선택 종이는 사망 시 무작위 드롭 대상에서 제외한다.
+      if (candidate && candidate.typeId !== "minecraft:paper") {
         occupiedSlots.push(i);
       }
     }
@@ -370,6 +382,9 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
   const player = event.player;
   const entityId = event.target.typeId;
   const job = getJob(player);
+
+  // 마을 상인 NPC는 전용 상점 UI로 거래하므로 주민 거래 제한을 적용하지 않는다.
+  if (event.target.hasTag("rpg_town_merchant")) return;
 
   if (!job) return;
 
