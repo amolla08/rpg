@@ -5,7 +5,8 @@
 
 const TOWN_CENTER = { x: 0, z: 0 };
 const TOWN_HALF_SIZE = 100;
-const TOWN_BASE_Y = 70;
+let TOWN_BASE_Y = 70;
+let TOWN_GENERATION_RUNNING = false;
 const TOWN_MONEY_KEY = "rpg_player_money_v1";
 const TOWN_FIRST_JOB_KEY = "rpg_first_job_reward_v1";
 const TOWN_GENERATED_KEY = "rpg_town_generated_v1";
@@ -57,9 +58,7 @@ const TOWN_SHOPS = {
       ["minecraft:beetroot_seeds", "비트 씨앗", 7],
       ["minecraft:melon_seeds", "수박 씨앗", 12],
       ["minecraft:pumpkin_seeds", "호박 씨앗", 12],
-      ["minecraft:carrot", "당근 씨앗 대용", 9],
-      ["minecraft:potato", "감자 종자", 9]
-    ],
+          ],
     buys: [
       ["minecraft:wheat", "밀", 5],
       ["minecraft:carrot", "당근", 5],
@@ -264,8 +263,6 @@ function buildTownGenerator() {
   townFill(dimension, 10, TOWN_BASE_Y + 1, -5, 13, TOWN_BASE_Y + 17, -2, "minecraft:stone_bricks");
   townFill(dimension, 9, TOWN_BASE_Y + 17, -6, 14, TOWN_BASE_Y + 18, -1, "minecraft:dark_oak_planks");
   townFill(dimension, 10, TOWN_BASE_Y + 19, -5, 13, TOWN_BASE_Y + 21, -2, "minecraft:glass");
-  townSetBlock(dimension, 11, TOWN_BASE_Y + 19, -5, "minecraft:clock");
-  townSetBlock(dimension, 12, TOWN_BASE_Y + 19, -5, "minecraft:clock");
   for (const [x, z] of [[-10,-10],[-10,10],[10,10],[-10,0],[0,-10],[0,10]]) {
     townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:oak_slab");
     townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:lantern");
@@ -339,14 +336,29 @@ function buildTownGenerator() {
   try { world.setDynamicProperty(TOWN_GENERATED_KEY, true); } catch {}
   console.warn("[Town] 200x200 중앙 마을 생성 완료");
 }
+function findTownSurfaceY(dimension) {
+  for (let y = 319; y >= -63; y--) {
+    try {
+      const block = dimension.getBlock({ x: 0, y, z: 0 });
+      if (block && block.typeId !== "minecraft:air" && block.typeId !== "minecraft:water" && block.typeId !== "minecraft:lava") return y + 1;
+    } catch {}
+  }
+  return 70;
+}
 function startTownGeneration() {
   try {
-    if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) return;
+    if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true || TOWN_GENERATION_RUNNING) return;
+    TOWN_GENERATION_RUNNING = true;
     const dimension = world.getDimension("overworld");
     // 생성 중 오류가 나면 다음 접속 때 재시도할 수 있도록 마지막에 완료 플래그를 기록한다.
     system.runTimeout(() => {
-      try { buildTownGenerator(); }
-      catch (error) { console.warn(`[Town] 마을 생성 실패: ${error}`); }
+      try {
+        TOWN_BASE_Y = findTownSurfaceY(dimension);
+        buildTownGenerator();
+      } catch (error) {
+        TOWN_GENERATION_RUNNING = false;
+        console.warn(`[Town] 마을 생성 실패: ${error}`);
+      }
     }, 60);
   } catch (error) {
     console.warn(`[Town] 생성 예약 실패: ${error}`);
@@ -587,3 +599,66 @@ function showGuildMenu(player) {
 
 // 직업 선택 성공 시 최초 1회 30G 지급
 // 기존 setJob()에서 호출한다.
+
+
+// Town NPC interactions and player services
+world.afterEvents.playerInteractWithEntity.subscribe((event) => {
+  const player = event.player;
+  const target = event.target;
+  if (!player || !target || !target.hasTag(TOWN_NPC_TAG)) return;
+  const tags = target.getTags();
+  if (tags.includes("town_npc_mineral")) showTownShopMenu(player, "mineral");
+  else if (tags.includes("town_npc_seeds")) showTownShopMenu(player, "seeds");
+  else if (tags.includes("town_npc_food")) showTownShopMenu(player, "food");
+  else if (tags.includes("town_npc_general")) showTownShopMenu(player, "general");
+  else if (tags.includes("town_npc_inn")) showInnMenu(player);
+  else if (tags.includes("town_npc_repair")) showRepairNpc(player);
+  else if (tags.includes("town_npc_guild")) showGuildMenu(player);
+});
+
+system.runInterval(() => {
+  let changed = false;
+  const data = loadExplorerMapData();
+  for (const player of world.getAllPlayers()) {
+    if (getJob(player) !== "explorer") continue;
+    const x = Math.floor(player.location.x / 32);
+    const z = Math.floor(player.location.z / 32);
+    if (!data[player.id]) data[player.id] = { cells: [], shared: [] };
+    if (!Array.isArray(data[player.id].cells)) data[player.id].cells = [];
+    const key = x + "," + z;
+    if (!data[player.id].cells.includes(key)) {
+      data[player.id].cells.push(key);
+      changed = true;
+      player.sendMessage("§d[탐험 지도] §f새로운 지역이 지도에 기록되었습니다.");
+    }
+  }
+  if (changed) saveExplorerMapData(data);
+}, 200);
+
+world.beforeEvents.playerPlaceBlock.subscribe((event) => {
+  if (!isTownFarmLocation(event.block.location)) return;
+  if (getJob(event.player) !== "farmer") {
+    event.cancel = true;
+    notify(event.player, "§c[농부 전용 구역] 이 농장은 농부만 이용할 수 있습니다.");
+  }
+});
+
+world.afterEvents.playerSpawn.subscribe((event) => {
+  if (event.initialSpawn) handleTownFirstSpawn(event.player, true);
+});
+
+world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
+  if (!isTownRepairBlock(event.block)) return;
+  if (getJob(event.player) !== "smith" || getJobLevel(event.player, "smith") < 20) {
+    event.cancel = true;
+    notify(event.player, "§c수리점은 대장장이 Lv.20에 해금됩니다.");
+  }
+});
+
+system.afterEvents.scriptEventReceive.subscribe((event) => {
+  const player = event.sourceEntity;
+  if (player && player.typeId === "minecraft:player") {
+    if (event.id === "town:return") teleportToTown(player);
+    if (event.id === "town:balance") showTownBalance(player);
+  }
+});
