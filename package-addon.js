@@ -113,12 +113,8 @@ const addon = new AdmZip();
 function copyPackIntoAddon(packPath, folderName) {
   const packZip = new AdmZip(packPath);
   for (const entry of packZip.getEntries()) {
-    const entryName = entry.entryName.replace(/\\\\/g, "/");
-    if (entry.isDirectory) {
-      addon.addFile(folderName + "/" + entryName.replace(/\\/$/, "") + "/", Buffer.alloc(0));
-    } else {
-      addon.addFile(folderName + "/" + entryName, entry.getData());
-    }
+    if (entry.isDirectory) continue;
+    addon.addFile(folderName + "/" + entry.entryName, entry.getData());
   }
 }
 copyPackIntoAddon(behaviorPackPath, "직업 생존 RPG");
@@ -126,7 +122,7 @@ copyPackIntoAddon(resourcePackPath, "Volcano RPG - 광석 텍스처");
 addon.writeZip(addonPath);
 
 const addonCheck = new AdmZip(addonPath);
-const addonEntries = new Set(addonCheck.getEntries().map((entry) => entry.entryName.replace(/\\\\/g, "/")));
+const addonEntries = new Set(addonCheck.getEntries().map((entry) => entry.entryName));
 for (const required of [
   "직업 생존 RPG/manifest.json",
   "직업 생존 RPG/main.js",
