@@ -1,0 +1,3951 @@
+import { world, system, ItemStack } from "@minecraft/server";
+import { ActionFormData } from "@minecraft/server-ui";
+world.afterEvents.worldLoad.subscribe(() => {
+  world.gameRules.keepInventory = true;
+});
+
+const JOB_TAGS = ["miner", "farmer", "smith", "explorer"];
+const CHEST_UI_PREFIX = "§c§h§e§s§t§r";
+
+const JOB_INFO = {
+  miner: {
+    name: "광부 (miner)",
+    color: "§b",
+    shortBtn: "§b광부 (miner)",
+    shortDesc: "§7광석 채굴 / 성급함·야간 투시",
+    summary: "광석 채굴 전용 | 레벨에 따라 채굴 능력 성장",
+    detail:
+      "§b§l[광부 - Miner]§r\n\n" +
+      "§f● §e전용 권한:§f 모든 광석 블록 채굴 (석탄·철·구리·금·레드스톤·청금석·다이아·에메랄드·네더 금/석영·고대 잔해)\n" +
+      "§f● §a성장:§f 광석 채굴로 경험치 획득, 레벨에 따라 채굴 능력 강화\n" +
+      "§f● §c제한 사항:§f 농작물 수확, 주민 거래, 작업 블록 사용 불가"
+  },
+  farmer: {
+    name: "농부 (farmer)",
+    color: "§a",
+    shortBtn: "§a농부 (farmer)",
+    shortDesc: "§7농사·거래 / 재생·추가 수확",
+    summary: "농작물 수확·주민 거래 전용 | 레벨에 따라 수확·특별 거래 성장",
+    detail:
+      "§a§l[농부 - Farmer]§r\n\n" +
+      "§f● §e전용 권한:§f 농작물 수확, 주민 및 떠돌이 상인 거래\n" +
+      "§f● §a성장:§f 작물 수확 경험치, 추가 수확 확률 증가 (고레벨 주민 특별 거래는 후속 추가)\n" +
+      "§f● §c제한 사항:§f 광석 채굴, 작업 블록 사용 불가"
+  },
+  smith: {
+    name: "대장장이 (smith)",
+    color: "§6",
+    shortBtn: "§6대장장이 (smith)",
+    shortDesc: "§7제작·제련·수리·인챈트 / 용암 피해 감소",
+    summary: "작업 블록 사용 전용 | 실제 제작·제련·수리·인챈트 성공 시 경험치 획득",
+    detail:
+      "§6§l[대장장이 - Smith]§r\n\n" +
+      "§f● §e전용 권한:§f 제작대·화로·용광로·훈연기·모루·인챈트 테이블·숫돌·대장장이 작업대 사용\n" +
+      "§f● §a성장:§f 실제 제작·제련·수리·인챈트 성공 시 경험치 획득, 레벨에 따라 용암 피해 감소 및 인챈트 숙련 강화\n" +
+      "§f● §c제한 사항:§f 광석 채굴, 농작물 수확, 주민 거래 불가"
+  },
+  explorer: {
+    name: "탐험가 (explorer)",
+    color: "§d",
+    shortBtn: "§d탐험가 (explorer)",
+    shortDesc: "§7전투·탐험 / 신속·힘·점프 강화",
+    summary: "전투·탐험 전담 | 레벨에 따라 탐험 능력 성장",
+    detail:
+      "§d§l[탐험가 - Explorer]§r\n\n" +
+      "§f● §e전용 권한:§f 뛰어난 기동력과 전투력으로 구조물·네더·엔드 탐색 전담\n" +
+      "§f● §a성장:§f 몬스터 처치·장거리 탐험 경험치, 이동 및 전투 능력 강화\n" +
+      "§f● §c제한 사항:§f 광석 채굴, 농작물 수확, 주민 거래, 작업 블록 사용 불가"
+  }
+};
+
+const STORAGE_CHANNELS = {
+  smith_explorer: {
+    key: "storage_smith_explorer",
+    title: "§6대장장이 §f<-> §d탐험가 거래소",
+    members: ["smith", "explorer"],
+    desc: "§6대장장이§f와 §d탐험가§f가 직업 간 물품 교환을 위해 함께 이용합니다."
+  },
+  smith_miner: {
+    key: "storage_smith_miner",
+    title: "§6대장장이 §f<-> §b광부 거래소",
+    members: ["smith", "miner"],
+    desc: "§6대장장이§f와 §b광부§f가 직업 간 물품 교환을 위해 함께 이용합니다."
+  },
+  smith_farmer: {
+    key: "storage_smith_farmer",
+    title: "§6대장장이 §f<-> §a농부 거래소",
+    members: ["smith", "farmer"],
+    desc: "§6대장장이§f와 §a농부§f가 직업 간 물품 교환을 위해 함께 이용합니다."
+  },
+  miner_explorer: {
+    key: "storage_miner_explorer",
+    title: "§b광부 §f<-> §d탐험가 거래소",
+    members: ["miner", "explorer"],
+    desc: "§b광부§f와 §d탐험가§f가 직업 간 물품 교환을 위해 함께 이용합니다."
+  },
+  miner_farmer: {
+    key: "storage_miner_farmer",
+    title: "§b광부 §f<-> §a농부 거래소",
+    members: ["miner", "farmer"],
+    desc: "§b광부§f와 §a농부§f가 직업 간 물품 교환을 위해 함께 이용합니다."
+  },
+  farmer_explorer: {
+    key: "storage_farmer_explorer",
+    title: "§a농부 §f<-> §d탐험가 거래소",
+    members: ["farmer", "explorer"],
+    desc: "§a농부§f와 §d탐험가§f가 물품을 교환하는 직업 연계 거래 공간입니다."
+  },
+  public_warehouse: {
+    key: "storage_public_warehouse_v1",
+    title: "§e§l전체 공용창고",
+    members: ["miner", "farmer", "smith", "explorer"],
+    desc: "모든 직업이 자유롭게 물품을 보관하고 인출하는 공동 창고입니다."
+  }
+};
+
+const ORE_BLOCKS = new Set([
+  "minecraft:coal_ore",
+  "minecraft:deepslate_coal_ore",
+  "minecraft:iron_ore",
+  "minecraft:deepslate_iron_ore",
+  "minecraft:copper_ore",
+  "minecraft:deepslate_copper_ore",
+  "minecraft:gold_ore",
+  "minecraft:deepslate_gold_ore",
+  "minecraft:redstone_ore",
+  "minecraft:deepslate_redstone_ore",
+  "minecraft:lapis_ore",
+  "minecraft:deepslate_lapis_ore",
+  "minecraft:diamond_ore",
+  "minecraft:deepslate_diamond_ore",
+  "minecraft:emerald_ore",
+  "minecraft:deepslate_emerald_ore",
+  "minecraft:nether_gold_ore",
+  "minecraft:nether_quartz_ore",
+  "minecraft:ancient_debris",
+  "rpg:magic_crystal_ore",
+  "rpg:ancient_ore",
+  "rpg:sunstone_ore",
+  "rpg:abyss_crystal_ore",
+  "rpg:flame_stone_ore",
+  "rpg:demon_ore"
+]);
+
+const CROP_BLOCKS = new Set([
+  "minecraft:wheat",
+  "minecraft:carrots",
+  "minecraft:potatoes",
+  "minecraft:beetroots",
+  "minecraft:nether_wart",
+  "minecraft:melon_block",
+  "minecraft:pumpkin",
+  "minecraft:sugar_cane",
+  "minecraft:cocoa",
+  "minecraft:bamboo"
+]);
+
+// ========================================
+// 광부 일반 광물 추가 획득 시스템
+// ========================================
+
+const MINER_EXTRA_DROPS = {
+  "minecraft:coal_ore": "minecraft:coal",
+  "minecraft:deepslate_coal_ore": "minecraft:coal",
+
+  "minecraft:iron_ore": "minecraft:raw_iron",
+  "minecraft:deepslate_iron_ore": "minecraft:raw_iron",
+
+  "minecraft:copper_ore": "minecraft:raw_copper",
+  "minecraft:deepslate_copper_ore": "minecraft:raw_copper",
+
+  "minecraft:gold_ore": "minecraft:raw_gold",
+  "minecraft:deepslate_gold_ore": "minecraft:raw_gold",
+
+  "minecraft:redstone_ore": "minecraft:redstone",
+  "minecraft:deepslate_redstone_ore": "minecraft:redstone",
+
+  "minecraft:lapis_ore": "minecraft:lapis_lazuli",
+  "minecraft:deepslate_lapis_ore": "minecraft:lapis_lazuli",
+
+  "minecraft:diamond_ore": "minecraft:diamond",
+  "minecraft:deepslate_diamond_ore": "minecraft:diamond",
+
+  "minecraft:emerald_ore": "minecraft:emerald",
+  "minecraft:deepslate_emerald_ore": "minecraft:emerald",
+
+  "minecraft:nether_gold_ore": "minecraft:gold_nugget",
+  "minecraft:nether_quartz_ore": "minecraft:quartz",
+
+  "minecraft:ancient_debris": "minecraft:ancient_debris"
+};
+
+// 광부 일반 광물 추가 획득 확률
+function getMinerExtraDropChance(level) {
+  if (level >= 50) return 0.20;
+  if (level >= 45) return 0.15;
+  if (level >= 15) return 0.10;
+  if (level >= 5) return 0.05;
+
+  return 0;
+}
+
+// 광부 일반 광물 추가 획득
+function tryMinerExtraDrop(player, brokenId, dimension, location) {
+  const job = getJob(player);
+
+  if (job !== "miner") return;
+
+  const level = getJobLevel(player, "miner");
+  const dropItem = MINER_EXTRA_DROPS[brokenId];
+
+  if (!dropItem) return;
+
+  const chance = getMinerExtraDropChance(level);
+
+  if (chance <= 0 || Math.random() >= chance) return;
+
+  // 성공 시 1~2개 추가 획득
+  const amount = Math.random() < 0.5 ? 1 : 2;
+
+  system.run(() => {
+    try {
+      dimension.spawnItem(
+        new ItemStack(dropItem, amount),
+        location
+      );
+
+      player.onScreenDisplay.setActionBar(
+        `§a[광부 행운] 추가 광물 +${amount}!`
+      );
+    } catch (error) {
+      console.warn(`[MinerExtraDrop] 오류: ${error}`);
+    }
+  });
+}
+const CROP_BONUS_DROPS = {
+  "minecraft:wheat": "minecraft:wheat",
+  "minecraft:carrots": "minecraft:carrot",
+  "minecraft:potatoes": "minecraft:potato",
+  "minecraft:beetroots": "minecraft:beetroot",
+  "minecraft:nether_wart": "minecraft:nether_wart",
+  "minecraft:melon_block": "minecraft:melon_slice",
+  "minecraft:pumpkin": "minecraft:pumpkin",
+  "minecraft:sugar_cane": "minecraft:sugar_cane",
+  "minecraft:cocoa": "minecraft:cocoa_beans",
+  "minecraft:bamboo": "minecraft:bamboo"
+};
+
+const WORKSTATION_BLOCKS = new Set([
+  "minecraft:crafting_table",
+  "minecraft:furnace",
+  "minecraft:lit_furnace",
+  "minecraft:blast_furnace",
+  "minecraft:lit_blast_furnace",
+  "minecraft:smoker",
+  "minecraft:lit_smoker",
+  "minecraft:anvil",
+  "minecraft:chipped_anvil",
+  "minecraft:damaged_anvil",
+  "minecraft:enchanting_table",
+  "minecraft:grindstone",
+  "minecraft:smithing_table"
+]);
+
+const TRADER_ENTITIES = new Set([
+  "minecraft:villager",
+  "minecraft:villager_v2",
+  "minecraft:wandering_trader"
+]);
+
+function notify(player, message) {
+  system.run(() => {
+    try {
+      player.onScreenDisplay.setActionBar(message);
+    } catch {}
+  });
+}
+
+function getJob(player) {
+  for (const tag of JOB_TAGS) {
+    if (player.hasTag(tag)) return tag;
+  }
+  return null;
+}
+
+// ==========================================
+// 직업 경험치 / 레벨 시스템 (월드 저장)
+// 레벨 50 최대, 직업별 경험치는 별도 저장
+// ==========================================
+const JOB_PROGRESS_KEY = "job_progress_v1";
+const MAX_JOB_LEVEL = 50;
+const EXPLORER_TRACK = new Map();
+const NAME_TAG_CACHE = new Map();
+
+// 닉네임 옆에 직업과 현재 직업 레벨 표시
+function updateJobNameTags() {
+  for (const player of world.getAllPlayers()) {
+    try {
+      const job = getJob(player);
+      const displayName = job
+        ? `§f${player.name} §8| ${JOB_INFO[job].color}${JOB_INFO[job].name.split(" ")[0]} Lv.${getJobLevel(player, job)}`
+        : player.name;
+      if (NAME_TAG_CACHE.get(player.id) !== displayName) {
+        player.nameTag = displayName;
+        NAME_TAG_CACHE.set(player.id, displayName);
+      }
+    } catch {}
+  }
+}
+
+
+function loadAllJobProgress() {
+  try {
+    const raw = world.getDynamicProperty(JOB_PROGRESS_KEY);
+    if (typeof raw === "string") return JSON.parse(raw);
+  } catch {}
+  return {};
+}
+
+function saveAllJobProgress(data) {
+  try { world.setDynamicProperty(JOB_PROGRESS_KEY, JSON.stringify(data)); } catch {}
+}
+
+function getJobProgress(player, job = getJob(player)) {
+  const all = loadAllJobProgress();
+  const saved = all[player.id] || {};
+  const entry = job ? saved[job] : null;
+  if (!entry || typeof entry.xp !== "number") return { xp: 0, level: 1 };
+  const xp = Math.max(0, entry.xp);
+  // 저장된 레벨 값보다 누적 경험치를 기준으로 계산해 구버전 데이터도 안전하게 이어간다.
+  return { ...entry, xp, level: getLevelFromXp(xp) };
+}
+
+function xpForNextLevel(level) {
+  // Lv.1→2: 100 EXP, 이후 레벨마다 요구량 50씩 증가
+  return 100 + (level - 1) * 50;
+}
+
+function getLevelFromXp(totalXp) {
+  let level = 1;
+  let remaining = Math.max(0, totalXp);
+  while (level < MAX_JOB_LEVEL) {
+    const need = xpForNextLevel(level);
+    if (remaining < need) break;
+    remaining -= need;
+    level++;
+  }
+  return level;
+}
+
+function addJobXp(player, amount, reason) {
+  const job = getJob(player);
+  if (!job || amount <= 0) return;
+
+  const all = loadAllJobProgress();
+  if (!all[player.id]) all[player.id] = {};
+
+  const old = all[player.id][job] || { xp: 0, level: 1 };
+
+  const oldXp = Math.max(0, Number(old.xp) || 0);
+  const oldLevel = getLevelFromXp(oldXp);
+
+  if (oldLevel >= MAX_JOB_LEVEL) return;
+
+  old.xp = oldXp + amount;
+  old.level = getLevelFromXp(old.xp);
+
+  all[player.id][job] = old;
+  saveAllJobProgress(all);
+
+  notify(player, `§e+${amount} EXP §7(${reason}) §fLv.${old.level}`);
+
+  if (old.level > oldLevel) {
+    player.sendMessage(
+      `§l§6[직업 레벨 업!]§r ${JOB_INFO[job].color}${JOB_INFO[job].name} §fLv.${oldLevel} → §eLv.${old.level}§f 달성!`
+    );
+
+    notify(player, `§6★ 직업 레벨 업! Lv.${old.level} ★`);
+
+    // 대장장이가 Lv.25에 도달한 순간, 해당 플레이어에게 한 번만 표시
+    if (job === "smith" && oldLevel < 25 && old.level >= 25) {
+      try {
+        player.onScreenDisplay.setActionBar("§c화산의 부름이 들린다...");
+      } catch {}
+    }
+
+    // 5레벨 단위 특성 해금 알림
+    const firstMilestone = Math.floor(oldLevel / 5) * 5 + 5;
+
+    for (
+      let milestone = firstMilestone;
+      milestone <= old.level;
+      milestone += 5
+    ) {
+      const perkName = getJobMilestoneLabel(job, milestone);
+
+      player.sendMessage(
+        `§l§d[직업 특성 해금!]§r §fLv.${milestone} §e${perkName}`
+      );
+    }
+  }
+}
+
+function getJobLevel(player, job = getJob(player)) {
+  return job ? getJobProgress(player, job).level : 1;
+}
+
+function getJobLevelPerks(job, level) {
+  const perks = {
+    miner: [
+      [1, "기본 채굴 숙련"],
+      [5, "광물 추가 획득 확률 증가 I"],
+      [10, "야간 투시 해금"],
+      [15, "광물 추가 획득 확률 증가 II"],
+      [20, "채굴 속도 +3%"],
+      [25, "광물 탐지 해금"],
+      [30, "희귀 광물 추가 획득 해금"],
+      [35, "채굴 속도 추가 +3%"],
+      [40, "광물 탐지 강화"],
+      [45, "일반 광물 추가 획득 강화"],
+      [50, "광부의 정점: 채굴 능력 최종 강화"]
+    ],
+
+    farmer: [
+      [1, "기본 농사 숙련: 10초마다 체력 0.5하트 회복"],
+      [5, "생명의 손길 I: 회복량 +0.25하트"],
+      [10, "풍요 I: 추가 수확 확률 5%"],
+      [15, "생명의 손길 II: 회복량 +0.25하트"],
+      [20, "특수 요리 제작 I"],
+      [25, "특수 요리 제작 II"],
+      [30, "특수 요리 제작 III"],
+      [35, "풍요 II: 추가 수확 10% / 작물 성장 속도 +15%"],
+      [40, "특수 요리 제작 IV"],
+      [45, "특수 요리 제작 V"],
+      [50, "풍요의 정점: 추가 수확 20% / 작물 성장 속도 +30%"]
+    ],
+
+    smith: [
+      [1, "기본 장비 제작 숙련"],
+      [5, "정교한 인챈트 I: 고급 이상 품질 확률 증가"],
+      [10, "용암 피해 감소 I: 10%"],
+      [15, "인챈트 숙련 I: 추가 인챈트 확률 증가"],
+      [20, "장비 수리 기술"],
+      [25, "특수 장비 제작 레시피 해금"],
+      [30, "희귀 인챈트: 희귀 등급 확률 증가"],
+      [35, "인챈트 숙련 II: 추가 인챈트 확률 강화"],
+      [40, "용암 피해 감소 II: 추가 10%"],
+      [45, "장비 제작 숙련"],
+      [50, "전설의 대장장이"]
+    ],
+
+    explorer: [
+      [1, "기본 탐험 숙련"],
+      [5, "도약 숙련 I: 점프 강화 I"],
+      [10, "전투 숙련 I: 힘 I"],
+      [15, "특수 건축물 발견 보조 I"],
+      [20, "도약 숙련 II: 점프 강화 II"],
+      [25, "전투 숙련 II: 힘 II"],
+      [30, "특수 건축물 발견 보조 II"],
+      [35, "전투 숙련 III: 힘 III"],
+      [40, "특수 건축물 발견 보조 III"],
+      [45, "유물 감정"],
+      [50, "고대의 지식: 탐험가 최종 특성"]
+    ]
+  };
+
+  const unlocked = (perks[job] || [])
+    .filter(([lv]) => level >= lv)
+    .map(([, label]) => label);
+
+  return unlocked.length
+    ? unlocked[unlocked.length - 1]
+    : "기본 직업 능력";
+}
+function getJobMilestoneLabel(job, milestone) {
+  const rows = {
+    miner: {
+      1: "기본 채굴 숙련",
+      5: "일반 광물 추가 획득 확률 증가 I",
+      10: "야간 투시 해금",
+      15: "일반 광물 추가 획득 확률 증가 II",
+      20: "채굴 속도 +3%",
+      25: "광물 탐지 해금",
+      30: "희귀 광물 추가 획득 해금",
+      35: "채굴 속도 추가 +3%",
+      40: "광물 탐지 강화",
+      45: "일반 광물 추가 획득 강화",
+      50: "광부의 정점"
+    },
+
+    farmer: {
+      1: "기본 재생 능력",
+      5: "재생량 +0.25하트",
+      10: "추가 수확 확률 5%",
+      15: "재생량 추가 +0.25하트",
+      20: "특수 요리 I",
+      25: "특수 요리 II",
+      30: "특수 요리 III",
+      35: "추가 수확 확률 10% · 작물 성장 속도 +15%",
+      40: "특수 요리 IV",
+      45: "특수 요리 V",
+      50: "추가 수확 확률 20% · 작물 성장 속도 +30%"
+    },
+
+    smith: {
+      1: "기본 장비 제작 숙련",
+      5: "고급 이상 인챈트 확률 증가",
+      10: "용암 피해 10% 감소",
+      15: "추가 인챈트 확률 증가 I",
+      20: "장비 수리 기술",
+      25: "특수 장비 제작 레시피 해금",
+      30: "희귀 인챈트 확률 증가",
+      35: "추가 인챈트 확률 증가 II",
+      40: "용암 피해 추가 10% 감소",
+      45: "장비 제작 숙련",
+      50: "전설의 대장장이"
+    },
+
+    explorer: {
+      1: "기본 탐험 숙련",
+      5: "점프 강화 I",
+      10: "힘 I",
+      15: "특수 건축물 발견 보조 I",
+      20: "점프 강화 II",
+      25: "힘 II",
+      30: "특수 건축물 발견 보조 II",
+      35: "힘 III",
+      40: "특수 건축물 발견 보조 III",
+      45: "유물 감정",
+      50: "고대의 지식"
+    }
+  };
+
+  return rows[job]?.[milestone] || "기본 직업 능력";
+}
+
+function showJobProgressMenu(player) {
+  const job = getJob(player);
+  if (!job) {
+    notify(player, "§c먼저 직업을 선택해야 합니다.");
+    showJobSelectMenu(player);
+    return;
+  }
+  const p = getJobProgress(player, job);
+  const level = p.level || getLevelFromXp(p.xp || 0);
+  const next = level >= MAX_JOB_LEVEL ? 0 : xpForNextLevel(level);
+  const currentProgress = level >= MAX_JOB_LEVEL ? 0 : (p.xp || 0) - (() => {
+    let total = 0; for (let lv = 1; lv < level; lv++) total += xpForNextLevel(lv); return total;
+  })();
+  const jobActions = {
+    miner: "광석 블록을 직접 채굴하면 경험치를 얻습니다. (광석당 5 EXP)",
+    farmer: "다 자란 작물을 직접 수확하면 경험치를 얻습니다. (수확당 3 EXP)",
+    smith: "제작·제련·수리·인챈트 결과가 실제로 완성되면 경험치를 얻습니다. 작업대 화면을 여는 것만으로는 경험치를 얻지 않습니다.",
+    explorer: "몬스터 처치(일반 1~12 EXP, 강한 몬스터는 더 많이)와 100블록 이동으로 경험치를 얻습니다. 탐험가는 처치 경험치 50% 추가."
+  };
+  const milestoneRows = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50].map((milestone) => {
+    const unlocked = level >= milestone;
+    const label = getJobMilestoneLabel(job, milestone);
+    return `${unlocked ? "§a✓" : "§8○"} §fLv.${milestone}: ${unlocked ? label : "???"}`;
+  }).join("\n");
+  const form = new ActionFormData()
+    .title("§l직업 성장 정보")
+    .body(`${JOB_INFO[job].color}${JOB_INFO[job].name}§r
+
+§e현재 레벨: §fLv.${level} / ${MAX_JOB_LEVEL}
+§e누적 경험치: §f${p.xp || 0} EXP
+§e다음 레벨: §f${level >= MAX_JOB_LEVEL ? "최고 레벨" : `${currentProgress} / ${next} EXP`}
+
+§a성장 척도
+${milestoneRows}
+
+§b경험치 획득 방법
+§f${jobActions[job]}`)
+    .button("§7닫기");
+  form.show(player).catch(() => {});
+}
+
+function removeJobXp(player, amount, reason) {
+  const job = getJob(player);
+  if (!job || amount <= 0) return;
+  const all = loadAllJobProgress();
+  if (!all[player.id]) all[player.id] = {};
+  const old = all[player.id][job] || { xp: 0, level: 1 };
+  const before = Math.max(0, Number(old.xp) || 0);
+  const beforeLevel = getLevelFromXp(before);
+  old.xp = Math.max(0, before - amount);
+  old.level = getLevelFromXp(old.xp);
+  all[player.id][job] = old;
+  saveAllJobProgress(all);
+  const lostLevels = beforeLevel - old.level;
+  player.sendMessage(`§c[사망 페널티] ${reason}: -${Math.min(amount, before)} EXP${lostLevels > 0 ? ` · 레벨 ${beforeLevel} → ${old.level}` : ""}`);
+}
+
+
+// 현재 다른 플레이어가 해당 직업을 가지고 있는지 확인
+function getJobOwner(jobKey, excludePlayer) {
+  for (const p of world.getAllPlayers()) {
+    if (excludePlayer && p.id === excludePlayer.id) continue;
+    if (p.hasTag(jobKey)) return p;
+  }
+  return null;
+}
+
+function setJob(player, newJob) {
+  const owner = getJobOwner(newJob, player);
+  if (owner) {
+    player.sendMessage(`§c[선택 불가] §f${JOB_INFO[newJob].name} 직업은 이미 §e${owner.name}§f님이 선택했습니다!`);
+    notify(player, `§c이미 선택된 직업입니다 (${owner.name})`);
+    return false;
+  }
+
+  for (const tag of JOB_TAGS) {
+    if (player.hasTag(tag)) player.removeTag(tag);
+  }
+  player.addTag(newJob);
+  const info = JOB_INFO[newJob];
+  player.sendMessage(`§l[직업 선택 완료]§r ${info.color}${info.name}§r 직업을 선택했습니다! (${info.summary})`);
+  notify(player, `${info.color}${info.name}§f 선택 완료!`);
+  return true;
+}
+
+// ==========================================
+// 직업 간 양방향 연계 공용 창고 시스템 (총 6개 + Chest UI 지원)
+// ==========================================
+function formatItemName(typeId, nameTag) {
+  if (nameTag) return nameTag;
+  const clean = typeId.replace("minecraft:", "").replaceAll("_", " ");
+  return clean.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+const STORAGE_PAGE_SIZE = 12;
+
+function getAccessibleChannels(job) {
+  if (!job) return [];
+  return Object.keys(STORAGE_CHANNELS).filter((key) =>
+    STORAGE_CHANNELS[key].members.includes(job)
+  );
+}
+
+function canAccessChannel(job, channelKey) {
+  const ch = STORAGE_CHANNELS[channelKey];
+  return Boolean(ch && job && ch.members.includes(job));
+}
+
+function loadStorage(channelKey) {
+  const ch = STORAGE_CHANNELS[channelKey];
+  if (!ch) return [];
+  try {
+    const raw = world.getDynamicProperty(ch.key);
+    if (typeof raw === "string") return JSON.parse(raw);
+  } catch {}
+  return [];
+}
+
+function saveStorage(channelKey, items) {
+  const ch = STORAGE_CHANNELS[channelKey];
+  if (!ch) return;
+  try {
+    world.setDynamicProperty(ch.key, JSON.stringify(items));
+  } catch {}
+}
+
+// 실제 상자형 창고: 베타 VirtualContainer를 사용한다.
+// 채널마다 하나의 가상 컨테이너를 공유해 여러 플레이어가 같은 창고를 함께 본다.
+const VIRTUAL_STORAGE_SIZE = 54;
+const VIRTUAL_STORAGE_CONTAINERS = new Map();
+const VIRTUAL_STORAGE_CHANNELS = new Map();
+const VIRTUAL_STORAGE_OVERFLOW = new Map();
+
+function getVirtualStackLimit(typeId) {
+  try {
+    return Math.max(1, new ItemStack(typeId, 1).maxAmount || 64);
+  } catch {
+    return 64;
+  }
+}
+
+function mergeStorageEntries(primaryItems, overflowItems = []) {
+  const merged = new Map();
+  for (const item of [...primaryItems, ...overflowItems]) {
+    if (!item || typeof item.typeId !== "string") continue;
+    const amount = Math.max(0, Math.floor(Number(item.amount) || 0));
+    if (amount <= 0) continue;
+    const nameTag = item.nameTag || "";
+    const key = `${item.typeId}|${nameTag}`;
+    const existing = merged.get(key);
+    if (existing) existing.amount += amount;
+    else merged.set(key, { typeId: item.typeId, amount, nameTag });
+  }
+  return [...merged.values()];
+}
+
+function readVirtualContainerItems(container) {
+  const items = [];
+  for (let slot = 0; slot < container.size; slot++) {
+    const item = container.getItem(slot);
+    if (!item) continue;
+    items.push({
+      typeId: item.typeId,
+      amount: item.amount,
+      nameTag: item.nameTag || ""
+    });
+  }
+  return items;
+}
+
+function persistVirtualStorage(channelKey, container) {
+  try {
+    const overflow = VIRTUAL_STORAGE_OVERFLOW.get(channelKey) || [];
+    saveStorage(channelKey, mergeStorageEntries(readVirtualContainerItems(container), overflow));
+  } catch (error) {
+    console.warn(`[직업 창고] 저장 실패(${channelKey}): ${error}`);
+  }
+}
+
+function createVirtualStorage(channelKey) {
+  const ch = STORAGE_CHANNELS[channelKey];
+  if (!world.virtualContainerManager?.create) {
+    throw new Error("이 Minecraft 버전에서는 VirtualContainer API를 지원하지 않습니다.");
+  }
+  const container = world.virtualContainerManager.create({
+    size: VIRTUAL_STORAGE_SIZE,
+    title: ch.title
+  });
+  const storedItems = loadStorage(channelKey);
+  const overflow = [];
+  let slot = 0;
+
+  for (const entry of storedItems) {
+    let remaining = Math.max(0, Math.floor(Number(entry.amount) || 0));
+    if (!remaining || typeof entry.typeId !== "string") continue;
+    const stackLimit = getVirtualStackLimit(entry.typeId);
+
+    while (remaining > 0 && slot < VIRTUAL_STORAGE_SIZE) {
+      const amount = Math.min(stackLimit, remaining);
+      try {
+        const stack = new ItemStack(entry.typeId, amount);
+        if (entry.nameTag) stack.nameTag = entry.nameTag;
+        container.setItem(slot++, stack);
+        remaining -= amount;
+      } catch {
+        // 유효하지 않은 아이템 데이터는 삭제하지 않고 초과 보관 목록에 남긴다.
+        break;
+      }
+    }
+    if (remaining > 0) {
+      overflow.push({ typeId: entry.typeId, amount: remaining, nameTag: entry.nameTag || "" });
+    }
+  }
+
+  VIRTUAL_STORAGE_OVERFLOW.set(channelKey, overflow);
+  VIRTUAL_STORAGE_CONTAINERS.set(channelKey, container);
+  VIRTUAL_STORAGE_CHANNELS.set(container, channelKey);
+  return container;
+}
+
+function openVirtualStorage(player, channelKey) {
+  const job = getJob(player);
+  if (!canAccessChannel(job, channelKey)) {
+    notify(player, "§c이 창고에 접근할 권한이 없습니다.");
+    return;
+  }
+
+  try {
+    let container = VIRTUAL_STORAGE_CONTAINERS.get(channelKey);
+    if (!container || !container.isValid) {
+      container = createVirtualStorage(channelKey);
+    }
+    container.open(player);
+  } catch (error) {
+    notify(player, "§c상자형 창고를 열지 못했습니다. 잠시 후 다시 시도하세요.");
+    console.warn(`[직업 창고] 열기 실패(${channelKey}): ${error}`);
+  }
+}
+
+// VirtualContainer 이벤트는 일부 베타 API 환경에서만 제공된다.
+if (world.afterEvents.virtualContainerItemChange?.subscribe) {
+  world.afterEvents.virtualContainerItemChange.subscribe((event) => {
+    const channelKey = VIRTUAL_STORAGE_CHANNELS.get(event.container);
+    if (!channelKey) return;
+    // 플레이어가 상자 UI에서 아이템을 옮길 때마다 월드 저장 데이터에 즉시 반영한다.
+    persistVirtualStorage(channelKey, event.container);
+  });
+}
+
+if (world.afterEvents.virtualContainerClose?.subscribe) {
+  world.afterEvents.virtualContainerClose.subscribe((event) => {
+    const channelKey = VIRTUAL_STORAGE_CHANNELS.get(event.container);
+    if (!channelKey) return;
+    persistVirtualStorage(channelKey, event.container);
+
+    // 다른 플레이어가 보고 있지 않을 때만 메모리 컨테이너를 정리한다.
+    system.runTimeout(() => {
+      try {
+        if (event.container.getViewers().length === 0) {
+          VIRTUAL_STORAGE_CONTAINERS.delete(channelKey);
+          VIRTUAL_STORAGE_CHANNELS.delete(event.container);
+          VIRTUAL_STORAGE_OVERFLOW.delete(channelKey);
+        }
+      } catch {
+        VIRTUAL_STORAGE_CONTAINERS.delete(channelKey);
+        VIRTUAL_STORAGE_CHANNELS.delete(event.container);
+        VIRTUAL_STORAGE_OVERFLOW.delete(channelKey);
+      }
+    }, 1);
+  });
+}
+
+function showStorageMenu(player) {
+  const job = getJob(player);
+  const channels = getAccessibleChannels(job).sort((a, b) => a === "public_warehouse" ? -1 : b === "public_warehouse" ? 1 : 0);
+
+  if (channels.length === 0) {
+    notify(player, "§c직업을 먼저 선택해야 직업별 거래소와 공용창고를 이용할 수 있습니다.");
+    showJobSelectMenu(player);
+    return;
+  }
+
+  const form = new ActionFormData()
+    .title("§6§l직업별 거래소 / 공용창고")
+    .body("직업 간 물품 교환소 또는 전체 공용창고를 선택하세요.");
+
+  for (const key of channels) {
+    const ch = STORAGE_CHANNELS[key];
+    const count = loadStorage(key).length;
+    form.button(`${ch.title} §e(${count}종)\n§7${ch.desc}`);
+  }
+  form.button("§7뒤로 가기");
+
+  form.show(player).then((res) => {
+    if (res.canceled) return;
+    if (res.selection >= channels.length) {
+      showJobSelectMenu(player);
+      return;
+    }
+    openVirtualStorage(player, channels[res.selection]);
+  });
+}
+
+function showChannelMenu(player, channelKey) {
+  const job = getJob(player);
+  if (!canAccessChannel(job, channelKey)) {
+    notify(player, "§c이 창고에 접근할 권한이 없습니다.");
+    return;
+  }
+
+  const ch = STORAGE_CHANNELS[channelKey];
+  const storage = loadStorage(channelKey);
+
+  const form = new ActionFormData()
+    .title(ch.title)
+    .body(`${ch.desc}\n현재 보관 중인 아이템 종류: §e${storage.length}개`);
+
+  form.button("§a[보관하기] 내 인벤토리 아이템 넣기");
+  form.button(`§b[꺼내기] 창고 보기 (${storage.length}종)`);
+  form.button("§7뒤로 가기");
+
+  form.show(player).then((res) => {
+    if (res.canceled) return;
+    if (res.selection === 0) showDepositMenu(player, channelKey);
+    else if (res.selection === 1) showWithdrawMenu(player, channelKey);
+    else showStorageMenu(player);
+  });
+}
+
+function showDepositMenu(player, channelKey, page = 0) {
+  const job = getJob(player);
+  if (!canAccessChannel(job, channelKey)) {
+    notify(player, "§c이 창고에 아이템을 보관할 권한이 없습니다.");
+    return;
+  }
+  const inv = player.getComponent("minecraft:inventory")?.container;
+  if (!inv) return;
+
+  const slots = [];
+  const ch = STORAGE_CHANNELS[channelKey];
+  for (let i = 0; i < inv.size; i++) {
+    const item = inv.getItem(i);
+    if (!item || item.typeId === "minecraft:paper") continue;
+    slots.push({ slot: i, typeId: item.typeId, amount: item.amount, nameTag: item.nameTag });
+  }
+
+  const pageCount = Math.max(1, Math.ceil(slots.length / STORAGE_PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(page, pageCount - 1));
+  const visible = slots.slice(safePage * STORAGE_PAGE_SIZE, (safePage + 1) * STORAGE_PAGE_SIZE);
+  const form = new ActionFormData()
+    .title("§a보관하기")
+    .body(`${ch.title}\n§7넣을 아이템을 선택하세요.\n§e${slots.length}개 슬롯 · ${safePage + 1}/${pageCount} 페이지`);
+
+  for (const entry of visible) {
+    form.button(`§f${formatItemName(entry.typeId, entry.nameTag)}\n§a수량: ${entry.amount}개`);
+  }
+  if (safePage > 0) form.button("§b← 이전 페이지");
+  if (safePage < pageCount - 1) form.button("§b다음 페이지 →");
+  form.button("§7창고 메뉴로");
+
+  form.show(player).then((res) => {
+    if (res.canceled) return;
+    const selection = res.selection;
+    let navIndex = visible.length;
+    if (safePage > 0) {
+      if (selection === navIndex) { showDepositMenu(player, channelKey, safePage - 1); return; }
+      navIndex++;
+    }
+    if (safePage < pageCount - 1) {
+      if (selection === navIndex) { showDepositMenu(player, channelKey, safePage + 1); return; }
+      navIndex++;
+    }
+    if (selection === navIndex) { showChannelMenu(player, channelKey); return; }
+    if (selection < 0 || selection >= visible.length) return;
+
+    const chosen = visible[selection];
+    const item = inv.getItem(chosen.slot);
+    if (!item) { showDepositMenu(player, channelKey, safePage); return; }
+    const amountForm = new ActionFormData()
+      .title("§a보관 수량 선택")
+      .body(`§f${formatItemName(item.typeId, item.nameTag)} §e(보유: ${item.amount}개)`)
+      .button("§a1개 넣기")
+      .button(`§a전체(${item.amount}개) 넣기`)
+      .button("§7취소");
+
+    amountForm.show(player).then((amtRes) => {
+      if (amtRes.canceled || amtRes.selection === 2) {
+        showDepositMenu(player, channelKey, safePage); return;
+      }
+      const currentItem = inv.getItem(chosen.slot);
+      if (!currentItem || currentItem.typeId !== chosen.typeId) {
+        showDepositMenu(player, channelKey, safePage); return;
+      }
+      const depositCount = amtRes.selection === 0 ? 1 : currentItem.amount;
+      const storage = loadStorage(channelKey);
+      const existing = storage.find((s) =>
+        s.typeId === currentItem.typeId && (s.nameTag || "") === (currentItem.nameTag || "")
+      );
+      if (existing) existing.amount += depositCount;
+      else storage.push({ typeId: currentItem.typeId, amount: depositCount, nameTag: currentItem.nameTag || "" });
+      saveStorage(channelKey, storage);
+
+      if (depositCount >= currentItem.amount) inv.setItem(chosen.slot, undefined);
+      else { currentItem.amount -= depositCount; inv.setItem(chosen.slot, currentItem); }
+      notify(player, `§a[보관 완료] ${formatItemName(chosen.typeId, chosen.nameTag)} x${depositCount}`);
+      showDepositMenu(player, channelKey, safePage);
+    });
+  });
+}
+
+function showWithdrawMenu(player, channelKey, page = 0) {
+  const job = getJob(player);
+  if (!canAccessChannel(job, channelKey)) {
+    notify(player, "§c이 창고에서 꺼낼 권한이 없습니다.");
+    return;
+  }
+  const ch = STORAGE_CHANNELS[channelKey];
+  const storage = loadStorage(channelKey);
+  const pageCount = Math.max(1, Math.ceil(storage.length / STORAGE_PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(page, pageCount - 1));
+  const visible = storage.slice(safePage * STORAGE_PAGE_SIZE, (safePage + 1) * STORAGE_PAGE_SIZE);
+  const form = new ActionFormData()
+    .title("§b창고에서 꺼내기")
+    .body(`${ch.title}\n§7꺼낼 아이템을 선택하세요.\n§e총 ${storage.length}종 · ${safePage + 1}/${pageCount} 페이지`);
+
+  for (const entry of visible) {
+    form.button(`§f${formatItemName(entry.typeId, entry.nameTag)}\n§b보관 수량: ${entry.amount}개`);
+  }
+  if (safePage > 0) form.button("§b← 이전 페이지");
+  if (safePage < pageCount - 1) form.button("§b다음 페이지 →");
+  form.button("§7창고 메뉴로");
+
+  form.show(player).then((res) => {
+    if (res.canceled) return;
+    const selection = res.selection;
+    let navIndex = visible.length;
+    if (safePage > 0) {
+      if (selection === navIndex) { showWithdrawMenu(player, channelKey, safePage - 1); return; }
+      navIndex++;
+    }
+    if (safePage < pageCount - 1) {
+      if (selection === navIndex) { showWithdrawMenu(player, channelKey, safePage + 1); return; }
+      navIndex++;
+    }
+    if (selection === navIndex) { showChannelMenu(player, channelKey); return; }
+    if (selection < 0 || selection >= visible.length) return;
+
+    const entry = visible[selection];
+    const maxTake = Math.min(entry.amount, 64);
+    const amountForm = new ActionFormData()
+      .title("§b꺼낼 수량 선택")
+      .body(`§f${formatItemName(entry.typeId, entry.nameTag)} §e(남은 수량: ${entry.amount}개)`)
+      .button("§b1개 꺼내기")
+      .button(`§b최대(${maxTake}개) 꺼내기`)
+      .button("§7취소");
+
+    amountForm.show(player).then((amtRes) => {
+      if (amtRes.canceled || amtRes.selection === 2) {
+        showWithdrawMenu(player, channelKey, safePage); return;
+      }
+      const freshStorage = loadStorage(channelKey);
+      const targetIndex = freshStorage.findIndex((s) =>
+        s.typeId === entry.typeId && (s.nameTag || "") === (entry.nameTag || "")
+      );
+      if (targetIndex === -1 || freshStorage[targetIndex].amount <= 0) {
+        notify(player, "§c다른 사람이 이미 꺼내갔습니다.");
+        showWithdrawMenu(player, channelKey, safePage); return;
+      }
+      const target = freshStorage[targetIndex];
+      const takeCount = amtRes.selection === 0 ? 1 : Math.min(target.amount, 64);
+      const inv = player.getComponent("minecraft:inventory")?.container;
+      if (!inv) return;
+      try {
+        const stack = new ItemStack(target.typeId, takeCount);
+        if (target.nameTag) stack.nameTag = target.nameTag;
+        const leftover = inv.addItem(stack);
+        const insertedCount = leftover ? takeCount - leftover.amount : takeCount;
+        if (insertedCount <= 0) {
+          notify(player, "§c인벤토리 공간이 부족합니다. 빈 슬롯을 만든 뒤 다시 시도하세요.");
+          showWithdrawMenu(player, channelKey, safePage); return;
+        }
+        target.amount -= insertedCount;
+        if (target.amount <= 0) freshStorage.splice(targetIndex, 1);
+        saveStorage(channelKey, freshStorage);
+        notify(player, `§b[출고 완료] ${formatItemName(target.typeId, target.nameTag)} x${insertedCount}`);
+        if (leftover) notify(player, "§e인벤토리 공간이 부족해 들어갈 수 있는 수량만 꺼냈습니다.");
+      } catch {
+        notify(player, "§c아이템을 꺼내는 중 오류가 발생했습니다.");
+      }
+      showWithdrawMenu(player, channelKey, safePage);
+    });
+  });
+}
+
+function showJobDetailMenu(player, jobKey) {
+  const info = JOB_INFO[jobKey];
+  const owner = getJobOwner(jobKey, player);
+
+  if (owner) {
+    notify(player, `§c${info.name}은(는) 이미 ${owner.name}님이 선택했습니다!`);
+    showJobSelectMenu(player);
+    return;
+  }
+
+  const form = new ActionFormData()
+    .title(`${info.color}${info.name}`)
+    .body(info.detail)
+    .button("§a이 직업 선택하기")
+    .button("§7뒤로 가기");
+
+  form.show(player).then((res) => {
+    if (res.canceled) return;
+    if (res.selection === 0) {
+      if (!setJob(player, jobKey)) {
+        showJobSelectMenu(player);
+      }
+    } else if (res.selection === 1) {
+      showJobSelectMenu(player);
+    }
+  });
+}
+
+// ==========================================
+// 직업 도감: 대장장이 광물 도감 / 농부 식재료 도감
+// 발견 기준은 해당 아이템을 인벤토리에 처음 보유한 시점이다.
+// ==========================================
+const JOB_CATALOG_KEY = "job_catalog_v1";
+const JOB_CATALOGS = {
+  smith: {
+    title: "광물 도감",
+    entries: [
+      ["minecraft:coal", "석탄"],
+      ["minecraft:raw_iron", "철 원석"],
+      ["minecraft:iron_ingot", "철 주괴"],
+      ["minecraft:raw_copper", "구리 원석"],
+      ["minecraft:copper_ingot", "구리 주괴"],
+      ["minecraft:raw_gold", "금 원석"],
+      ["minecraft:gold_ingot", "금 주괴"],
+      ["minecraft:redstone", "레드스톤 가루"],
+      ["minecraft:lapis_lazuli", "청금석"],
+      ["minecraft:diamond", "다이아몬드"],
+      ["minecraft:emerald", "에메랄드"],
+      ["minecraft:quartz", "네더 석영"],
+      ["minecraft:netherite_scrap", "네더라이트 파편"],
+      ["minecraft:amethyst_shard", "자수정 조각"],
+      ["minecraft:prismarine_crystals", "프리즈머린 수정"],
+      ["minecraft:echo_shard", "메아리 조각"],
+      ["rpg:magic_crystal", "마력 수정"],
+      ["rpg:ancient_metal", "고대 광석"],
+      ["rpg:sunstone", "태양석"],
+      ["rpg:abyss_crystal", "심연 수정"],
+      ["rpg:flame_stone", "화염석"],
+      ["rpg:demon_metal", "마왕의 광석"],
+      ["rpg:strong_soul_stone", "강혼석"],
+      ["rpg:geothermal_crystal", "지열 결정"],
+      ["rpg:ash_crystal", "재의 수정"]
+    ]
+  },
+  farmer: {
+    title: "식재료 도감",
+    entries: [
+      ["minecraft:wheat", "밀"],
+      ["minecraft:carrot", "당근"],
+      ["minecraft:potato", "감자"],
+      ["minecraft:beetroot", "비트"],
+      ["minecraft:beetroot_soup", "비트 수프"],
+      ["minecraft:melon_slice", "수박 조각"],
+      ["minecraft:pumpkin", "호박"],
+      ["minecraft:sugar_cane", "사탕수수"],
+      ["minecraft:cocoa_beans", "코코아 콩"],
+      ["minecraft:nether_wart", "네더 사마귀"],
+      ["minecraft:bamboo", "대나무"],
+      ["minecraft:sweet_berries", "달콤한 열매"],
+      ["minecraft:glow_berries", "발광 열매"],
+      ["minecraft:apple", "사과"],
+      ["minecraft:golden_apple", "황금 사과"],
+      ["minecraft:brown_mushroom", "갈색 버섯"],
+      ["minecraft:red_mushroom", "빨간 버섯"],
+      ["minecraft:egg", "달걀"],
+      ["minecraft:milk_bucket", "우유"],
+      ["minecraft:honey_bottle", "꿀이 든 병"]
+    ]
+  }
+};
+
+function loadJobCatalogs() {
+  try {
+    const raw = world.getDynamicProperty(JOB_CATALOG_KEY);
+    if (typeof raw === "string") return JSON.parse(raw);
+  } catch {}
+  return {};
+}
+
+function saveJobCatalogs(data) {
+  try { world.setDynamicProperty(JOB_CATALOG_KEY, JSON.stringify(data)); } catch {}
+}
+
+function scanPlayerCatalog(player) {
+  const job = getJob(player);
+  const catalog = JOB_CATALOGS[job];
+  if (!catalog) return;
+  try {
+    const inventory = player.getComponent("minecraft:inventory")?.container;
+    if (!inventory) return;
+    const all = loadJobCatalogs();
+    if (!all[player.id]) all[player.id] = { smith: [], farmer: [] };
+    if (!Array.isArray(all[player.id][job])) all[player.id][job] = [];
+    const known = new Set(all[player.id][job]);
+    let changed = false;
+    for (let slot = 0; slot < inventory.size; slot++) {
+      const item = inventory.getItem(slot);
+      if (!item) continue;
+      if (catalog.entries.some(([id]) => id === item.typeId) && !known.has(item.typeId)) {
+        known.add(item.typeId);
+        changed = true;
+        player.sendMessage(`§e[${catalog.title}] §f새 항목을 발견했습니다: §a${catalog.entries.find(([id]) => id === item.typeId)?.[1] || item.typeId}`);
+      }
+    }
+    if (changed) {
+      all[player.id][job] = [...known];
+      saveJobCatalogs(all);
+    }
+  } catch {}
+}
+
+function showJobCatalog(player) {
+  const job = getJob(player);
+  const catalog = JOB_CATALOGS[job];
+  if (!catalog) {
+    notify(player, "§c광물 도감은 대장장이, 식재료 도감은 농부만 열람할 수 있습니다.");
+    return;
+  }
+  scanPlayerCatalog(player);
+  const all = loadJobCatalogs();
+  const discovered = new Set(all[player.id]?.[job] || []);
+  const rows = catalog.entries.map(([id, name]) => {
+    const found = discovered.has(id);
+    return `${found ? "§a◆" : "§8◆"} ${found ? `§f${name}` : "§7???"}`;
+  });
+  const foundCount = catalog.entries.filter(([id]) => discovered.has(id)).length;
+  const form = new ActionFormData()
+    .title(`§l${catalog.title}`)
+    .body(`§e발견: §f${foundCount} / ${catalog.entries.length}\n§7아이템을 처음 획득하면 도감에 자동으로 기록됩니다.\n\n${rows.join("\n")}`)
+    .button("§7닫기");
+  form.show(player).catch(() => {});
+}
+
+// 인벤토리 획득을 주기적으로 확인해 도감에 자동 등록
+system.runInterval(() => {
+  for (const player of world.getAllPlayers()) scanPlayerCatalog(player);
+}, 40);
+
+function showJobSelectMenu(player) {
+  const currentJob = getJob(player);
+  const currentText = currentJob
+    ? `현재 직업: ${JOB_INFO[currentJob].color}${JOB_INFO[currentJob].name}§r`
+    : "현재 직업: §7미선택§r";
+
+  const form = new ActionFormData()
+    .title("§l직업 선택 메뉴")
+    .body(`${currentText}\n원하는 직업을 누르면 자세한 설명을 볼 수 있습니다.\n§c* 다른 플레이어가 이미 선택한 직업은 고를 수 없습니다.§r\n(언제든 §e종이 우클릭§r 시 다시 열림)`);
+
+  for (const key of JOB_TAGS) {
+    const info = JOB_INFO[key];
+    const owner = getJobOwner(key, player);
+    if (owner) {
+      form.button(`§8[선택됨: ${owner.name}] ${key}\n§c이미 다른 플레이어가 선택함`);
+    } else if (currentJob === key) {
+      form.button(`${info.shortBtn} §f(내 직업)\n${info.shortDesc}`);
+    } else {
+      form.button(`${info.shortBtn}\n${info.shortDesc}`);
+    }
+  }
+
+  // 성장 메뉴는 모든 직업에 제공하고, 도감은 해당 직업에만 제공한다.
+  form.button("§e§l[성장] 내 직업 레벨 / 경험치\n§7직업별 능력과 다음 레벨 확인");
+  if (currentJob === "smith" || currentJob === "farmer") {
+    form.button(currentJob === "smith"
+      ? "§6§l[도감] 광물 도감\n§7발견한 광물과 광석 기록"
+      : "§a§l[도감] 식재료 도감\n§7발견한 식재료 기록");
+  }
+
+  form.show(player).then((res) => {
+    if (res.canceled) return;
+    if (res.selection === JOB_TAGS.length) {
+      showJobProgressMenu(player);
+      return;
+    }
+    if ((currentJob === "smith" || currentJob === "farmer") && res.selection === JOB_TAGS.length + 1) {
+      showJobCatalog(player);
+      return;
+    }
+    const selected = JOB_TAGS[res.selection];
+    if (selected) {
+      showJobDetailMenu(player, selected);
+    }
+  });
+}
+
+const PLAYER_PLACED_CROPS_KEY = "player_placed_crops_v1";
+const MATURE_CROP_BREAKS = new Set();
+
+function loadPlayerPlacedCrops() {
+  try {
+    const raw = world.getDynamicProperty(PLAYER_PLACED_CROPS_KEY);
+    if (typeof raw === "string") return new Set(JSON.parse(raw));
+  } catch {}
+  return new Set();
+}
+
+function savePlayerPlacedCrops(data) {
+  try {
+    world.setDynamicProperty(
+      PLAYER_PLACED_CROPS_KEY,
+      JSON.stringify([...data])
+    );
+  } catch {}
+}
+
+function cropLocationKey(dimensionId, location) {
+  return `${dimensionId}:${Math.floor(location.x)},${Math.floor(location.y)},${Math.floor(location.z)}`;
+}
+
+function isPlayerPlacedCrop(block) {
+  const key = cropLocationKey(block.dimension.id, block.location);
+  return loadPlayerPlacedCrops().has(key);
+}
+
+function isMatureCrop(block) {
+  try {
+    const id = block.typeId;
+
+    // 플레이어가 설치한 호박과 수박은 제외
+    if (id === "minecraft:pumpkin" || id === "minecraft:melon_block") {
+      return !isPlayerPlacedCrop(block);
+    }
+
+    const states = block.permutation.getAllStates();
+
+    if (typeof states.growth === "number") {
+      const maxGrowth =
+        id === "minecraft:beetroots" ||
+        id === "minecraft:nether_wart" ? 3 : 7;
+
+      return states.growth >= maxGrowth;
+    }
+
+    // 코코아는 age 2가 완전히 성장한 상태
+    if (id === "minecraft:cocoa" && typeof states.age === "number") {
+      return states.age >= 2;
+    }
+
+    // 사탕수수와 대나무는 위에 같은 블록이 없을 때만 수확 인정
+    if (id === "minecraft:sugar_cane" || id === "minecraft:bamboo") {
+      const above = block.dimension.getBlock({
+        x: block.location.x,
+        y: block.location.y + 1,
+        z: block.location.z
+      });
+
+      return above?.typeId !== id;
+    }
+  } catch {}
+
+  return false;
+}
+// 플레이어가 직접 설치한 호박·수박 위치를 월드에 저장
+world.afterEvents.playerPlaceBlock.subscribe((event) => {
+  const block = event.block;
+  const id = block.typeId;
+
+  if (id !== "minecraft:pumpkin" && id !== "minecraft:melon_block") return;
+
+  const placedCrops = loadPlayerPlacedCrops();
+  const key = cropLocationKey(block.dimension.id, block.location);
+
+  placedCrops.add(key);
+  savePlayerPlacedCrops(placedCrops);
+});
+
+// 첫 접속 및 사망 후 부활 시 직업 선택 종이가 없으면 다시 지급
+function ensureJobPaper(player) {
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv) return;
+    for (let i = 0; i < inv.size; i++) {
+      if (inv.getItem(i)?.typeId === "minecraft:paper") return;
+    }
+    const leftover = inv.addItem(new ItemStack("minecraft:paper", 1));
+    if (leftover) player.dimension.spawnItem(leftover, player.location);
+    player.sendMessage("§e[안내]§f 직업 선택 종이를 지급했습니다. 종이를 사용하면 직업 메뉴를 열 수 있습니다.");
+  } catch {}
+}
+
+world.afterEvents.playerSpawn.subscribe((event) => {
+  const player = event.player;
+  system.runTimeout(() => {
+    ensureJobPaper(player);
+    if (event.initialSpawn && !getJob(player)) showJobSelectMenu(player);
+  }, 40);
+});
+
+// 종이 우클릭(사용)으로 직업 선택 메뉴 열기
+world.afterEvents.itemUse.subscribe((event) => {
+  if (event.itemStack?.typeId === "minecraft:paper") {
+    const player = event.source;
+    if (player && player.typeId === "minecraft:player") {
+      showJobSelectMenu(player);
+    }
+  }
+});
+
+// 명령어:
+// 관리자 태그 부여(월드 운영자만 실행):
+// /tag <플레이어> add job_admin
+// /scriptevent dungeon:spawn -> 일반 던전 생성(20% 확률로 중급 던전으로 강화 출현)
+// /scriptevent job:menu
+// /scriptevent job:catalog -> 직업 도감 열기 (대장장이/농부)
+// 관리자 전용 테스트 명령어:
+// /scriptevent job:level 10  -> 현재 직업 레벨을 10으로 설정 (최대 50)
+// /scriptevent job:xp 500    -> 현재 직업에 경험치 500 추가
+// /scriptevent job:reset     -> 현재 직업 경험치/레벨 초기화
+//
+// 테스트 명령어는 job_admin 태그가 있는 플레이어만 사용할 수 있습니다.
+function isJobTestAdmin(player) {
+  try {
+    return player.hasTag("job_admin");
+  } catch {
+    return false;
+  }
+}
+function totalXpForLevel(targetLevel) {
+  let total = 0;
+  for (let lv = 1; lv < targetLevel; lv++) total += xpForNextLevel(lv);
+  return total;
+}
+
+function setJobLevelForTesting(player, targetLevel) {
+  const job = getJob(player);
+  if (!job) {
+    player.sendMessage("§c[테스트] 먼저 직업을 선택해야 합니다.");
+    return;
+  }
+  const level = Math.max(1, Math.min(MAX_JOB_LEVEL, Math.floor(targetLevel)));
+  const all = loadAllJobProgress();
+  if (!all[player.id]) all[player.id] = {};
+  const xp = totalXpForLevel(level);
+  all[player.id][job] = { xp, level };
+  saveAllJobProgress(all);
+  player.sendMessage(`§a[테스트] ${JOB_INFO[job].name} 레벨을 §eLv.${level}§a(으)로 설정했습니다. (누적 ${xp} EXP)`);
+}
+
+function resetJobProgressForTesting(player) {
+  const job = getJob(player);
+  if (!job) {
+    player.sendMessage("§c[테스트] 먼저 직업을 선택해야 합니다.");
+    return;
+  }
+  const all = loadAllJobProgress();
+  if (!all[player.id]) all[player.id] = {};
+  all[player.id][job] = { xp: 0, level: 1 };
+  saveAllJobProgress(all);
+  player.sendMessage(`§e[테스트] ${JOB_INFO[job].name} 진행도를 Lv.1 / 0 EXP로 초기화했습니다.`);
+}
+
+// ==========================================
+// 던전 1차 시스템: 관리자 명령으로 시험 생성
+// 일반 던전이 기본이며 20% 확률로 중급 던전으로 강화된다.
+// 확률은 DUNGEON_UPGRADE_CHANCE 값으로 조정 가능.
+// ==========================================
+const DUNGEON_UPGRADE_CHANCE = 0.20;
+const DUNGEON_BUILD_RADIUS = 12;
+
+function setDungeonBlock(dimension, x, y, z, typeId) {
+  try {
+    dimension.getBlock({ x, y, z })?.setType(typeId);
+  } catch {}
+}
+
+function buildStarterDungeon(player) {
+  const dimension = player.dimension;
+  const center = {
+    x: Math.floor(player.location.x) + DUNGEON_BUILD_RADIUS,
+    y: Math.max(-50, Math.floor(player.location.y) - 1),
+    z: Math.floor(player.location.z) + DUNGEON_BUILD_RADIUS
+  };
+  const upgraded = Math.random() < DUNGEON_UPGRADE_CHANCE;
+  const tier = upgraded ? "intermediate" : "normal";
+  const label = upgraded ? "중급 던전" : "일반 던전";
+  const half = 5;
+  const wallHeight = 4;
+
+  // 11x11 규모의 첫 시험용 석재 던전 방을 생성한다.
+  for (let dx = -half; dx <= half; dx++) {
+    for (let dz = -half; dz <= half; dz++) {
+      setDungeonBlock(dimension, center.x + dx, center.y, center.z + dz, "minecraft:polished_deepslate");
+      for (let dy = 1; dy <= wallHeight; dy++) {
+        const edge = Math.abs(dx) === half || Math.abs(dz) === half;
+        const doorway = dz === half && dx === 0 && dy <= 2;
+        setDungeonBlock(dimension, center.x + dx, center.y + dy, center.z + dz,
+          edge && !doorway ? "minecraft:deepslate_bricks" : "minecraft:air");
+      }
+    }
+  }
+  // 지붕과 입구 조명
+  for (let dx = -half; dx <= half; dx++) {
+    for (let dz = -half; dz <= half; dz++) {
+      setDungeonBlock(dimension, center.x + dx, center.y + wallHeight + 1, center.z + dz, "minecraft:deepslate_tiles");
+    }
+  }
+  setDungeonBlock(dimension, center.x, center.y + 2, center.z + half, "minecraft:air");
+  setDungeonBlock(dimension, center.x, center.y + 3, center.z + half, "minecraft:air");
+  setDungeonBlock(dimension, center.x - 3, center.y + 2, center.z - 3, "minecraft:torch");
+  setDungeonBlock(dimension, center.x + 3, center.y + 2, center.z - 3, "minecraft:torch");
+
+  const mobs = upgraded
+    ? ["minecraft:husk", "minecraft:stray", "minecraft:witch", "minecraft:husk", "minecraft:vindicator"]
+    : ["minecraft:zombie", "minecraft:skeleton", "minecraft:spider"];
+  const spawnCount = upgraded ? 5 : 3;
+  for (let i = 0; i < spawnCount; i++) {
+    const mobId = mobs[i % mobs.length].replace("minecraft: ", "minecraft:");
+    try {
+      dimension.spawnEntity(mobId, {
+        x: center.x + (i % 3) - 1,
+        y: center.y + 1,
+        z: center.z + Math.floor(i / 3) - 1
+      });
+    } catch {}
+  }
+
+  // 보상 상자: 등급별 기본 보상. 후속 단계에서 전용 테이블로 확장한다.
+  setDungeonBlock(dimension, center.x, center.y + 1, center.z - 4, "minecraft:chest");
+  try {
+    const chest = dimension.getBlock({ x: center.x, y: center.y + 1, z: center.z - 4 });
+    const inventory = chest?.getComponent("minecraft:inventory")?.container;
+    if (inventory) {
+      inventory.addItem(new ItemStack("minecraft:iron_ingot", upgraded ? 8 : 4));
+      inventory.addItem(new ItemStack("minecraft:emerald", upgraded ? 5 : 2));
+      inventory.addItem(new ItemStack("minecraft:golden_apple", upgraded ? 2 : 1));
+    }
+  } catch {}
+
+  player.sendMessage(`§6[던전 발견] §f${label}이 생성되었습니다!`);
+  player.sendMessage(`§7위치: X ${center.x}, Y ${center.y}, Z ${center.z} · ${upgraded ? "강화 출현" : "기본 출현"}`);
+  try {
+    world.sendMessage(`§6[던전 소식] §f${player.name}님이 ${label}을 발견했습니다!`);
+  } catch {}
+}
+
+system.afterEvents.scriptEventReceive.subscribe((event) => {
+  const player = event.sourceEntity;
+  if (player?.typeId !== "minecraft:player") return;
+  const arg = (event.message || "").trim();
+
+  if (event.id === "dungeon:spawn") {
+    if (!isJobTestAdmin(player)) {
+      player.sendMessage("§c[권한 없음] 던전 시험 생성은 job_admin 관리자만 사용할 수 있습니다.");
+      return;
+    }
+    buildStarterDungeon(player);
+  } else if (event.id === "job:menu") {
+    showJobSelectMenu(player);
+  } else if (event.id === "job:catalog") {
+    showJobCatalog(player);
+  } else if (event.id === "job:level" || event.id === "job:xp" || event.id === "job:reset") {
+    if (!isJobTestAdmin(player)) {
+      player.sendMessage("§c[권한 없음] 이 테스트 명령어는 관리자만 사용할 수 있습니다. 월드 운영자에게 job_admin 태그를 요청하세요.");
+      return;
+    }
+    if (event.id === "job:level") {
+    const level = Number(arg);
+    if (!Number.isFinite(level)) {
+      player.sendMessage("§c사용법: /scriptevent job:level <1~50>");
+      return;
+    }
+      setJobLevelForTesting(player, level);
+    } else if (event.id === "job:xp") {
+    const amount = Number(arg);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      player.sendMessage("§c사용법: /scriptevent job:xp <양수>");
+      return;
+    }
+    if (!getJob(player)) {
+      player.sendMessage("§c[테스트] 먼저 직업을 선택해야 합니다.");
+      return;
+    }
+      addJobXp(player, amount, "테스트 경험치 지급");
+    } else if (event.id === "job:reset") {
+      resetJobProgressForTesting(player);
+    }
+  }
+});
+
+// ========================================
+// 직업별 상시 능력 시스템
+// ========================================
+
+// 농부 재생 상태 저장
+const FARMER_REGEN_STATE = new Map();
+
+// 10틱마다 직업 능력 갱신
+system.runInterval(() => {
+  for (const player of world.getAllPlayers()) {
+    const job = getJob(player);
+
+    if (!job) {
+      FARMER_REGEN_STATE.delete(player.id);
+      continue;
+    }
+
+    try {
+      const level = getJobLevel(player, job);
+
+      // ========================================
+      // 광부
+      // ========================================
+      if (job === "miner") {
+
+        // Lv.10 야간 투시
+        if (level >= 10) {
+          player.addEffect("night_vision", 300, {
+            amplifier: 0,
+            showParticles: false
+          });
+        }
+      }
+
+      // ========================================
+      // 농부
+      // ========================================
+      else if (job === "farmer") {
+
+        const health = player.getComponent("minecraft:health");
+
+        if (!health) continue;
+
+        const currentHealth = health.currentValue;
+        const maxHealth = health.effectiveMax;
+
+        const healthPercent = currentHealth / maxHealth;
+
+        let state = FARMER_REGEN_STATE.get(player.id);
+
+        if (!state) {
+          state = {
+            active: false,
+            cooldown: 0
+          };
+        }
+
+        // 체력이 60% 이하일 때 재생 시작
+        if (!state.active && healthPercent <= 0.6) {
+          state.active = true;
+          state.cooldown = 200;
+        }
+
+        // 체력이 80% 이상이면 재생 종료
+        if (state.active && healthPercent >= 0.8) {
+          state.active = false;
+          state.cooldown = 0;
+        }
+
+        if (state.active) {
+          state.cooldown -= 10;
+
+          // 10초마다 회복
+          if (state.cooldown <= 0) {
+
+            let healAmount = 1;
+
+            // Lv.5: +0.25하트
+            if (level >= 5) {
+              healAmount += 0.5;
+            }
+
+            // Lv.15: +0.25하트
+            if (level >= 15) {
+              healAmount += 0.5;
+            }
+
+            health.setCurrentValue(
+              Math.min(maxHealth, currentHealth + healAmount)
+            );
+
+            state.cooldown = 200;
+          }
+        }
+
+        FARMER_REGEN_STATE.set(player.id, state);
+      }
+
+      // ========================================
+      // 대장장이
+      // 용암 피해 감소는 entityHurt 이벤트에서 실제 피해량을 일부 회복하는 방식으로 처리
+      // 자동 화염 저항 효과는 부여하지 않는다.
+      // ========================================
+      else if (job === "smith") {
+        // 별도의 상시 효과 없음
+      }
+
+      // ========================================
+      // 탐험가
+      // ========================================
+      else if (job === "explorer") {
+
+        // 힘: Lv.10 / 25 / 35
+        const strengthAmp =
+          level >= 35 ? 2 :
+          level >= 25 ? 1 :
+          level >= 10 ? 0 : -1;
+
+        if (strengthAmp >= 0) {
+          player.addEffect("strength", 60, {
+            amplifier: strengthAmp,
+            showParticles: false
+          });
+        }
+
+        // 점프 강화: Lv.5 / 20
+        const jumpAmp =
+          level >= 20 ? 1 :
+          level >= 5 ? 0 : -1;
+
+        if (jumpAmp >= 0) {
+          player.addEffect("jump_boost", 60, {
+            amplifier: jumpAmp,
+            showParticles: false
+          });
+        }
+      }
+
+    } catch (error) {
+      console.warn(`[JobAbility] ${player.name}: ${error}`);
+    }
+  }
+}, 10);
+
+// 대장장이 용암 피해 감소: Lv.10 10%, Lv.40 추가 10% (총 20%)
+// 화염 저항을 자동 부여하지 않고, 실제 용암 피해에만 적용한다.
+world.afterEvents.entityHurt.subscribe((event) => {
+  const hurt = event.hurtEntity;
+  if (hurt?.typeId !== "minecraft:player") return;
+  if (event.damageSource?.cause !== "lava") return;
+
+  const job = getJob(hurt);
+  if (job !== "smith") return;
+
+  const level = getJobLevel(hurt, "smith");
+  const reduction = level >= 40 ? 0.20 : level >= 10 ? 0.10 : 0;
+  if (reduction <= 0) return;
+
+  const restore = Math.max(0, Number(event.damage) || 0) * reduction;
+  if (restore <= 0) return;
+
+  system.run(() => {
+    try {
+      const health = hurt.getComponent("minecraft:health");
+      if (!health || health.currentValue <= 0) return;
+      health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + restore));
+    } catch {}
+  });
+});
+
+// 블록 파괴 제한
+world.beforeEvents.playerBreakBlock.subscribe((event) => {
+  const player = event.player;
+  const block = event.block;
+  const blockId = block.typeId;
+  const job = getJob(player);
+
+  if (!job) return;
+
+  if (ORE_BLOCKS.has(blockId) && job !== "miner") {
+    event.cancel = true;
+    notify(player, "§c[직업 제한] 광물 채굴은 광부(miner)만 할 수 있습니다!");
+    return;
+  }
+
+  if (CROP_BLOCKS.has(blockId) && job !== "farmer") {
+    event.cancel = true;
+    notify(player, "§c[직업 제한] 농작물 수확은 농부(farmer)만 할 수 있습니다!");
+    return;
+  }
+  // 실제 파괴 전에 성숙한 작물인지 기록
+if (job === "farmer" && CROP_BLOCKS.has(blockId)) {
+  const key = `${player.id}:${cropLocationKey(
+    block.dimension.id,
+    block.location
+  )}`;
+
+  if (isMatureCrop(block)) {
+    MATURE_CROP_BREAKS.add(key);
+  }
+}
+
+});
+
+// 광부 / 농부 경험치: 실제 블록 파괴가 완료된 뒤 지급
+world.afterEvents.playerBreakBlock.subscribe((event) => {
+  const player = event.player;
+  const brokenId = event.brokenBlockPermutation?.type?.id;
+  const job = getJob(player);
+
+ if (job === "miner" && ORE_BLOCKS.has(brokenId)) {
+  addJobXp(player, 5, "광석 채굴");
+
+  // 일반 광물 추가 획득
+  tryMinerExtraDrop(
+    player,
+    brokenId,
+    event.block.dimension,
+    {
+      x: event.block.location.x + 0.5,
+      y: event.block.location.y + 0.5,
+      z: event.block.location.z + 0.5
+    }
+  );
+}
+
+  if (job === "farmer" && CROP_BLOCKS.has(brokenId)) {
+    const key = `${player.id}:${cropLocationKey(
+      event.block.dimension.id,
+      event.block.location
+    )}`;
+
+    const wasMature = MATURE_CROP_BREAKS.has(key);
+    MATURE_CROP_BREAKS.delete(key);
+
+    if (!wasMature) return;
+
+    // 호박·수박을 부쉈다면 설치 기록도 제거
+    if (
+      brokenId === "minecraft:pumpkin" ||
+      brokenId === "minecraft:melon_block"
+    ) {
+      const placedCrops = loadPlayerPlacedCrops();
+      const locationKey = cropLocationKey(
+        event.block.dimension.id,
+        event.block.location
+      );
+
+      placedCrops.delete(locationKey);
+      savePlayerPlacedCrops(placedCrops);
+    }
+
+    addJobXp(player, 3, "작물 수확");
+
+    // 실제 수확이 완료된 경우에만 추가 수확 판정
+    const bonusItemId = CROP_BONUS_DROPS[brokenId];
+    if (bonusItemId) {
+      const farmerLevel = getJobLevel(player, "farmer");
+      const bonusChance = Math.min(0.8, 0.3 + Math.floor(farmerLevel / 5) * 0.05);
+      if (Math.random() < bonusChance) {
+        const bonusAmount = Math.random() < 0.5 ? 1 : 2;
+        const location = {
+          x: event.block.location.x + 0.5,
+          y: event.block.location.y + 0.5,
+          z: event.block.location.z + 0.5
+        };
+        try {
+          event.block.dimension.spawnItem(new ItemStack(bonusItemId, bonusAmount), location);
+          player.onScreenDisplay.setActionBar(`§a[농부 행운] 추가 수확 +${bonusAmount}!`);
+        } catch {}
+      }
+    }
+  }
+});
+
+// 모든 직업은 몬스터 처치 경험치를 얻는다. 탐험가는 추가 보너스.
+const MOB_XP = {
+  "minecraft:chicken":1,"minecraft:cow":1,"minecraft:pig":1,"minecraft:sheep":1,"minecraft:rabbit":1,"minecraft:goat":1,"minecraft:horse":1,"minecraft:donkey":1,"minecraft:llama":1,"minecraft:camel":1,"minecraft:sniffer":1,
+  "minecraft:zombie":5,"minecraft:skeleton":5,"minecraft:creeper":6,"minecraft:spider":5,"minecraft:cave_spider":6,"minecraft:drowned":6,"minecraft:husk":6,"minecraft:stray":6,"minecraft:slime":5,"minecraft:magma_cube":6,"minecraft:witch":10,"minecraft:enderman":10,"minecraft:blaze":10,"minecraft:ghast":12,"minecraft:piglin_brute":12,"minecraft:guardian":10,"minecraft:elder_guardian":30,"minecraft:warden":40,"minecraft:ravager":20,"minecraft:wither":40,"minecraft:ender_dragon":50
+};
+
+// 사망 시 일반 인벤토리에서 무작위 슬롯 3칸 드롭
+function dropRandomInventorySlots(player, count = 3) {
+  try {
+    const inventory = player.getComponent("minecraft:inventory")?.container;
+    if (!inventory) return;
+
+    // 아이템이 들어 있는 슬롯만 수집
+    const occupiedSlots = [];
+
+    for (let i = 0; i < inventory.size; i++) {
+      if (inventory.getItem(i)) {
+        occupiedSlots.push(i);
+      }
+    }
+
+    // 무작위 순서로 섞기
+    for (let i = occupiedSlots.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [occupiedSlots[i], occupiedSlots[j]] =
+        [occupiedSlots[j], occupiedSlots[i]];
+    }
+
+    // 최대 3칸 선택
+    const selectedSlots = occupiedSlots.slice(
+      0,
+      Math.min(count, occupiedSlots.length)
+    );
+
+    for (const slot of selectedSlots) {
+      const item = inventory.getItem(slot);
+      if (!item) continue;
+
+      // 원본 아이템 복사
+      const droppedItem = item.clone();
+
+      // 먼저 인벤토리에서 제거
+      inventory.setItem(slot, undefined);
+
+      try {
+        // 사망 위치에 아이템 전체 수량 드롭
+        player.dimension.spawnItem(droppedItem, player.location);
+      } catch (error) {
+        // 드롭 실패 시 원래 슬롯 복구
+        inventory.setItem(slot, item);
+      }
+    }
+  } catch (error) {
+    console.warn(`[DeathDrop] 오류: ${error}`);
+  }
+}
+
+world.afterEvents.entityDie.subscribe((event) => {
+  try {
+    const dead = event.deadEntity;
+    const killer = event.damageSource?.damagingEntity;
+    
+    if (dead?.typeId === "minecraft:player") {
+  // 사망 시 무작위 인벤토리 3칸 드롭
+  dropRandomInventorySlots(dead, 3);
+
+  // 기존 직업 경험치 사망 페널티 유지
+  const job = getJob(dead);
+  if (job) {
+    const progress = getJobProgress(dead, job);
+    const level = progress.level;
+    const halfOfLevelRequirement = Math.ceil(
+      xpForNextLevel(Math.max(1, level - 1)) / 2
+    );
+    removeJobXp(dead, halfOfLevelRequirement, "사망으로 경험치 감소");
+  }
+
+  return;
+}
+
+    if (killer?.typeId !== "minecraft:player") return;
+    const job = getJob(killer);
+    if (!job) return;
+    const base = MOB_XP[dead?.typeId] ?? (dead?.typeId?.includes("_villager") ? 1 : 5);
+    const amount = job === "explorer" ? Math.ceil(base * 1.5) : base;
+    addJobXp(killer, amount, dead?.typeId?.replace("minecraft:", "") || "몬스터 처치");
+  } catch {}
+});
+
+// 탐험가 경험치: 실제 이동 거리 100블록마다 5 EXP (순간이동/차원 이동은 제외)
+system.runInterval(() => {
+  for (const player of world.getAllPlayers()) {
+    if (getJob(player) !== "explorer") continue;
+    try {
+      const dim = player.dimension.id;
+      const pos = player.location;
+      const prev = EXPLORER_TRACK.get(player.id);
+      if (!prev || prev.dimension !== dim) {
+        EXPLORER_TRACK.set(player.id, { x: pos.x, y: pos.y, z: pos.z, dimension: dim, distance: 0 });
+        continue;
+      }
+      const dx = pos.x - prev.x, dy = pos.y - prev.y, dz = pos.z - prev.z;
+      const moved = Math.sqrt(dx*dx + dy*dy + dz*dz);
+      // 한 틱에 지나치게 큰 이동은 순간이동으로 간주
+      if (moved <= 8) prev.distance += moved;
+      prev.x = pos.x; prev.y = pos.y; prev.z = pos.z;
+      if (prev.distance >= 100) {
+        prev.distance -= 100;
+        addJobXp(player, 5, "탐험 거리 100블록");
+      }
+      EXPLORER_TRACK.set(player.id, prev);
+    } catch {}
+  }
+}, 20);
+
+// 제작대/화로 등 작업 블록 사용 제한 (대장장이 전용)
+world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
+  const player = event.player;
+  const blockId = event.block.typeId;
+  const job = getJob(player);
+
+  if (!job) return;
+
+  if (WORKSTATION_BLOCKS.has(blockId) && job !== "smith") {
+    event.cancel = true;
+    notify(player, "§c[직업 제한] 제작/제련/인챈트는 대장장이(smith)만 할 수 있습니다!");
+    return;
+  }
+});
+
+// 대장장이 작업대 성공 행동 추적
+// 작업대 UI를 여는 행위는 경험치를 주지 않는다.
+const SMITH_ACTION_XP = 5; // 실제 행동 1회당 기본 경험치(추후 밸런스 조정 가능)
+const SMITH_RECENT_STATION = new Map();
+const SMITH_ACTION_TICK = new Map();
+
+function awardSmithAction(player, reason) {
+  if (!player || getJob(player) !== "smith") return;
+  if (SMITH_ACTION_TICK.get(player.id) === system.currentTick) return;
+  SMITH_ACTION_TICK.set(player.id, system.currentTick);
+  addJobXp(player, SMITH_ACTION_XP, reason);
+}
+
+// 작업대 상호작용은 성공 행동 판정용으로만 기록한다.
+world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+  const player = event.player;
+  const block = event.block;
+
+  if (!block || block.typeId !== "minecraft:lodestone") return;
+
+  if (
+    block.location.x !== BLACKSMITH_FORGE_ENTRY.x ||
+    block.location.y !== BLACKSMITH_FORGE_ENTRY.y ||
+    block.location.z !== BLACKSMITH_FORGE_ENTRY.z
+  ) return;
+
+  // 대장장이 직업 및 Lv.25 조건
+  if (
+    getJob(player) !== "smith" ||
+    getJobLevel(player, "smith") < 25
+  ) {
+    try {
+      player.onScreenDisplay.setActionBar(
+        "§7아직 자석석을 작동시킬 수 없다."
+      );
+    } catch {}
+    return;
+  }
+
+  const dimension = world.getDimension("overworld");
+
+  // 강화방 천장 개방
+  const openY = BLACKSMITH_FORGE.floorY +
+    BLACKSMITH_FORGE.interiorHeight + 1;
+
+  try {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const ceilingBlock = dimension.getBlock({
+          x: BLACKSMITH_FORGE.x + dx,
+          y: openY,
+          z: BLACKSMITH_FORGE.z + dz
+        });
+
+        if (ceilingBlock) {
+          ceilingBlock.setType("minecraft:air");
+        }
+      }
+    }
+
+    player.onScreenDisplay.setActionBar(
+      "§6고대 강화방의 천장이 열렸다!"
+    );
+
+    console.warn("[BlacksmithForge] 강화방 천장 개방 완료");
+
+  } catch (error) {
+    console.warn(`[BlacksmithForge] 천장 개방 실패: ${error}`);
+  }
+});
+
+// 제작 레시피 성공 이벤트: 실제 제작 결과가 만들어진 경우에만 지급
+if (world.afterEvents.playerCraftRecipe) {
+  world.afterEvents.playerCraftRecipe.subscribe((event) => {
+    const player = event.player;
+    if (getJob(player) !== "smith") return;
+    if (event.block && WORKSTATION_BLOCKS.has(event.block.typeId)) {
+      awardSmithAction(player, "제작 성공");
+      SMITH_RECENT_STATION.delete(player.id);
+    }
+  });
+}
+
+function isSuccessfulInventoryOutputChange(event) {
+  const before = event.beforeItemStack;
+  const after = event.itemStack;
+  if (!after) return false;
+  if (!before) return true;
+  if (before.typeId !== after.typeId) return true;
+  if (after.amount > before.amount) return true;
+
+  // 모루 수리처럼 같은 아이템의 내구도가 회복된 경우
+  try {
+    const beforeDamage = before.getComponent("minecraft:durability")?.damage;
+    const afterDamage = after.getComponent("minecraft:durability")?.damage;
+    if (typeof beforeDamage === "number" && typeof afterDamage === "number" && afterDamage < beforeDamage) return true;
+  } catch {}
+
+  // 인챈트 등 같은 종류의 아이템에 속성이 추가된 경우
+  try {
+    const beforeEnchantments = before.getComponent("minecraft:enchantable")?.getEnchantments?.() ?? [];
+    const afterEnchantments = after.getComponent("minecraft:enchantable")?.getEnchantments?.() ?? [];
+    if (afterEnchantments.length > beforeEnchantments.length) return true;
+  } catch {}
+
+  return false;
+}
+
+// 화로 결과 수령, 모루 수리, 인챈트 결과 수령 등 인벤토리에 결과물이 들어온 경우
+world.afterEvents.playerInventoryItemChange.subscribe((event) => {
+  const player = event.player;
+  if (getJob(player) !== "smith") return;
+  if (!isSuccessfulInventoryOutputChange(event)) return;
+
+  const recent = SMITH_RECENT_STATION.get(player.id);
+  if (!recent || system.currentTick - recent.tick > 100) return;
+  if (recent.dimensionId !== player.dimension.id) return;
+  if (recent.blockId === "minecraft:crafting_table") return; // 제작은 playerCraftRecipe 이벤트 사용
+
+  const dx = player.location.x - (recent.location.x + 0.5);
+  const dy = player.location.y - (recent.location.y + 0.5);
+  const dz = player.location.z - (recent.location.z + 0.5);
+  if (Math.sqrt(dx * dx + dy * dy + dz * dz) > 8) return;
+
+  awardSmithAction(player, "제련·수리·인챈트 성공");
+});
+
+world.afterEvents.playerLeave.subscribe((event) => {
+  SMITH_RECENT_STATION.delete(event.playerId);
+  SMITH_ACTION_TICK.delete(event.playerId);
+});
+
+// 주민 및 떠돌이 상인 거래 제한 (농부 전용)
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+  const player = event.player;
+  const entityId = event.target.typeId;
+  const job = getJob(player);
+
+  if (!job) return;
+
+  if (TRADER_ENTITIES.has(entityId) && job !== "farmer") {
+    event.cancel = true;
+    notify(player, "§c[직업 제한] 주민/상인 거래는 농부(farmer)만 할 수 있습니다!");
+    return;
+  }
+});
+
+// ========================================
+// 네더 특수 광물 획득 시스템
+// ========================================
+
+const NETHER_SPECIAL_MINERALS = {
+  "minecraft:netherrack": true,
+  "minecraft:basalt": true,
+  "minecraft:smooth_basalt": true,
+  "minecraft:blackstone": true
+};
+
+const NETHER_MINERAL_CHANCE = 0.01;
+
+// 네더 특수 광물 획득 판정
+world.afterEvents.playerBreakBlock.subscribe((event) => {
+  const player = event.player;
+  const block = event.block;
+
+  // 네더에서만 작동
+  if (block.dimension.id !== "minecraft:nether") return;
+
+  // 지정된 네더 일반 블록만 판정
+  const brokenId = event.brokenBlockPermutation.type.id;
+
+  if (!NETHER_SPECIAL_MINERALS[brokenId]) return;
+
+  // 지열 결정 획득 판정
+  const getGeothermal = Math.random() < NETHER_MINERAL_CHANCE;
+
+  // 재의 수정 획득 판정
+  const getAsh = Math.random() < NETHER_MINERAL_CHANCE;
+
+  if (!getGeothermal && !getAsh) return;
+
+  const dimension = block.dimension;
+  const location = {
+    x: block.location.x + 0.5,
+    y: block.location.y + 0.5,
+    z: block.location.z + 0.5
+  };
+
+  system.run(() => {
+    try {
+      if (getGeothermal) {
+        dimension.spawnItem(
+          new ItemStack("rpg:geothermal_crystal", 1),
+          location
+        );
+      }
+
+      if (getAsh) {
+        dimension.spawnItem(
+          new ItemStack("rpg:ash_crystal", 1),
+          location
+        );
+      }
+
+      if (getGeothermal && getAsh) {
+        player.onScreenDisplay.setActionBar(
+          "§d[특수 광물 발견] §e지열 결정 +1 §7/ §c재의 수정 +1"
+        );
+      } else if (getGeothermal) {
+        player.onScreenDisplay.setActionBar(
+          "§d[특수 광물 발견] §e지열 결정 +1"
+        );
+      } else {
+        player.onScreenDisplay.setActionBar(
+          "§d[특수 광물 발견] §c재의 수정 +1"
+        );
+      }
+    } catch (error) {
+      console.warn(`[NetherMineral] 오류: ${error}`);
+    }
+  });
+});
+
+// ========================================
+// 특수 광물 블록 채굴 보상
+// ========================================
+
+const SPECIAL_ORE_DROPS = {
+  "rpg:magic_crystal_ore": "rpg:magic_crystal",
+  "rpg:ancient_ore": "rpg:ancient_metal",
+  "rpg:sunstone_ore": "rpg:sunstone",
+  "rpg:abyss_crystal_ore": "rpg:abyss_crystal",
+  "rpg:flame_stone_ore": "rpg:flame_stone",
+  "rpg:demon_ore": "rpg:demon_metal"
+};
+
+world.afterEvents.playerBreakBlock.subscribe((event) => {
+  const brokenId = event.brokenBlockPermutation.type.id;
+  const dropItem = SPECIAL_ORE_DROPS[brokenId];
+
+  if (!dropItem) return;
+
+  const dimension = event.block.dimension;
+
+  const location = {
+    x: event.block.location.x + 0.5,
+    y: event.block.location.y + 0.5,
+    z: event.block.location.z + 0.5
+  };
+
+  system.run(() => {
+    try {
+      dimension.spawnItem(
+        new ItemStack(dropItem, 1),
+        location
+      );
+    } catch (error) {
+      console.warn(`[SpecialOre] 채굴 보상 오류: ${error}`);
+    }
+  });
+});
+// ========================================
+// 태양석 광석 생성 시스템
+// ========================================
+
+const SUNSTONE_SITE = {
+  x: 700,
+  z: 700,
+  y: -30
+};
+
+// 특수 강화 장소 외벽에서 최소 10블록 떨어진 위치
+const SUNSTONE_POSITIONS = [
+  [-38,  0, -12],
+  [-42,  2,   8],
+  [-36, -2,  20],
+
+  [ 38,  1,  12],
+  [ 42, -3,  -8],
+  [ 36,  2, -20],
+
+  [-12,  0, -38],
+  [  8,  3, -42],
+  [ 20, -2, -36],
+
+  [ 12,  1,  38],
+  [ -8, -3,  42],
+  [-20,  2,  36]
+];
+
+const SUNSTONE_REPLACEABLE = [
+  "minecraft:stone",
+  "minecraft:deepslate",
+  "minecraft:tuff"
+];
+
+const sunstoneChecked = new Set();
+let sunstoneGenerationComplete = false;
+
+function generateSunstoneOres() {
+  if (sunstoneGenerationComplete) return;
+
+  const dimension = world.getDimension("overworld");
+
+  for (let i = 0; i < SUNSTONE_POSITIONS.length; i++) {
+    if (sunstoneChecked.has(i)) continue;
+
+    const [offsetX, offsetY, offsetZ] = SUNSTONE_POSITIONS[i];
+
+    const location = {
+      x: SUNSTONE_SITE.x + offsetX,
+      y: SUNSTONE_SITE.y + offsetY,
+      z: SUNSTONE_SITE.z + offsetZ
+    };
+
+    try {
+      const block = dimension.getBlock(location);
+
+      // 청크가 아직 로드되지 않았다면 다음에 다시 시도
+      if (!block) continue;
+
+      if (SUNSTONE_REPLACEABLE.includes(block.typeId)) {
+        block.setType("rpg:sunstone_ore");
+      }
+
+      sunstoneChecked.add(i);
+    } catch (error) {
+      // 로드되지 않은 위치는 다음 실행 때 재시도
+      continue;
+    }
+  }
+
+  if (sunstoneChecked.size === SUNSTONE_POSITIONS.length) {
+    sunstoneGenerationComplete = true;
+    console.warn("[Sunstone] 태양석 생성 작업 완료");
+  }
+}
+
+system.runInterval(() => {
+  if (sunstoneGenerationComplete) return;
+
+  for (const player of world.getPlayers()) {
+    if (player.dimension.id !== "minecraft:overworld") continue;
+
+    const dx = player.location.x - SUNSTONE_SITE.x;
+    const dz = player.location.z - SUNSTONE_SITE.z;
+
+    if (Math.sqrt(dx * dx + dz * dz) <= 80) {
+      generateSunstoneOres();
+      break;
+    }
+  }
+}, 100);
+// ========================================
+// 거대 화산 생성 시스템
+// ========================================
+
+const VOLCANO = {
+  x: 700,
+  z: 700,
+  baseY: 64,
+  height: 180,
+  baseRadius: 230,
+  topRadius: 65,
+  craterRadius: 45,
+  craterDepth: 45
+};
+
+let volcanoStarted = false;
+
+
+// ========================================
+// 기존 화산 보수 시스템
+// ========================================
+
+
+function* generateVolcano() {
+  const dimension = world.getDimension("overworld");
+
+  const topY = VOLCANO.baseY + VOLCANO.height;
+
+  let processed = 0;
+  let skipped = 0;
+
+  const airTypes = [
+    "minecraft:air",
+    "minecraft:cave_air",
+    "minecraft:void_air"
+  ];
+
+  // 새 화산 외형 계산
+  function getVolcanoRadius(y, angle) {
+    const progress = Math.max(0, Math.min(
+      1,
+      (y - VOLCANO.baseY) / VOLCANO.height
+    ));
+
+    const baseRadius =
+      VOLCANO.topRadius +
+      (VOLCANO.baseRadius - VOLCANO.topRadius) *
+      Math.pow(1 - progress, 0.78);
+
+    const variation =
+      Math.sin(angle * 3 + progress * 8) * 3 +
+      Math.sin(angle * 7 - progress * 13) * 1.5;
+
+    return baseRadius + variation;
+  }
+
+  function placeBlock(x, y, z, type) {
+    try {
+      const block = dimension.getBlock({ x, y, z });
+
+      if (!block) {
+        skipped++;
+        return;
+      }
+
+      block.setType(type);
+    } catch (error) {
+      skipped++;
+    }
+  }
+
+ 
+ 
+  // ========================================
+  // 1. 화산 내부 전체 채우기
+  // ========================================
+
+  console.warn("[VolcanoRepair] 화산 내부 채우기 시작");
+
+  for (
+    let y = VOLCANO.baseY + 2;
+    y < topY - 1;
+    y++
+  ) {
+    const progress =
+      (y - VOLCANO.baseY) / VOLCANO.height;
+
+    const radius = Math.ceil(
+      VOLCANO.topRadius +
+      (VOLCANO.baseRadius - VOLCANO.topRadius) *
+      Math.pow(1 - progress, 0.78) + 5
+    );
+
+    let material = "minecraft:basalt";
+
+    if (progress < 0.25) {
+      material = "minecraft:blackstone";
+    } else if (progress > 0.8) {
+      material = "minecraft:polished_basalt";
+    }
+
+    for (let dx = -radius; dx <= radius; dx++) {
+      const maxDz = Math.floor(
+        Math.sqrt(radius * radius - dx * dx)
+      );
+
+      for (let dz = -maxDz; dz <= maxDz; dz++) {
+        const angle = Math.atan2(dz, dx);
+        const distance = Math.sqrt(dx * dx + dz * dz);
+        const localRadius = getVolcanoRadius(y, angle);
+
+        if (distance > localRadius) continue;
+
+        // 분화구의 그릇 형태 공간 보존
+        if (y >= topY - VOLCANO.craterDepth) {
+          const depth = topY - y;
+
+          const craterRadius =
+            VOLCANO.craterRadius -
+            (VOLCANO.craterRadius - 12) *
+            (depth / VOLCANO.craterDepth);
+
+          if (distance < craterRadius - 1) continue;
+        }
+
+        try {
+          const block = dimension.getBlock({
+            x: VOLCANO.x + dx,
+            y,
+            z: VOLCANO.z + dz
+          });
+
+          // 공기만 채우고 기존 블록은 보존
+          if (block && airTypes.includes(block.typeId)) {
+            block.setType(material);
+          }
+        } catch (error) {
+          skipped++;
+        }
+
+        processed++;
+
+        if (processed % 200 === 0) yield;
+      }
+    }
+  }
+
+  console.warn("[VolcanoRepair] 화산 내부 채우기 완료");
+
+
+  console.warn("[VolcanoRepair] 화산 내부 채우기 완료");
+
+
+  console.warn("[VolcanoRepair] 외곽 확장 완료");
+
+  // ========================================
+  // 2. 분화구 내부 벽 보수
+  // ========================================
+
+  console.warn("[VolcanoRepair] 분화구 보수 시작");
+
+  for (let depth = 1; depth <= VOLCANO.craterDepth; depth++) {
+    const y = topY - depth;
+
+    const newRadius =
+      VOLCANO.craterRadius -
+      (VOLCANO.craterRadius - 12) *
+      (depth / VOLCANO.craterDepth);
+
+    const oldRadius =
+      50 - (50 - 12) * (depth / 50);
+
+    const maxRadius = Math.ceil(oldRadius + 4);
+
+    for (let dx = -maxRadius; dx <= maxRadius; dx++) {
+      for (let dz = -maxRadius; dz <= maxRadius; dz++) {
+        const distance = Math.sqrt(dx * dx + dz * dz);
+
+        if (
+          distance < newRadius - 1 ||
+          distance > oldRadius + 4
+        ) {
+          continue;
+        }
+
+        try {
+          const block = dimension.getBlock({
+            x: VOLCANO.x + dx,
+            y,
+            z: VOLCANO.z + dz
+          });
+
+          if (block && airTypes.includes(block.typeId)) {
+            block.setType("minecraft:blackstone");
+          }
+        } catch (error) {
+          skipped++;
+        }
+
+        processed++;
+        if (processed % 200 === 0) yield;
+      }
+    }
+  }
+
+  // 분화구 바닥
+  const craterBottomY = topY - VOLCANO.craterDepth - 1;
+
+  for (let dx = -13; dx <= 13; dx++) {
+    for (let dz = -13; dz <= 13; dz++) {
+      if (dx * dx + dz * dz > 13 * 13) continue;
+
+      placeBlock(
+        VOLCANO.x + dx,
+        craterBottomY,
+        VOLCANO.z + dz,
+        "minecraft:blackstone"
+      );
+
+      processed++;
+      if (processed % 200 === 0) yield;
+    }
+  }
+
+  // ========================================
+  // 3. 분화구 용암 호수
+  // ========================================
+
+  console.warn("[VolcanoRepair] 용암 호수 생성 시작");
+
+  const lakeY = topY - 8;
+  const lakeRadius = 36;
+
+  // 용암 바로 아래에는 인공 바닥/발판을 만들지 않는다.
+  // 특수 강화 장치는 지하 전용 강화방 내부에 배치한다.
+
+  // 호수 용암
+  for (let dx = -lakeRadius; dx <= lakeRadius; dx++) {
+    for (let dz = -lakeRadius; dz <= lakeRadius; dz++) {
+      if (dx * dx + dz * dz > lakeRadius * lakeRadius) continue;
+
+      placeBlock(
+        VOLCANO.x + dx,
+        lakeY,
+        VOLCANO.z + dz,
+        "minecraft:lava"
+      );
+
+      processed++;
+      if (processed % 200 === 0) yield;
+    }
+  }
+
+  // ========================================
+  // 4. 6갈래 실제 용암 폭포
+  // ========================================
+
+  console.warn("[VolcanoRepair] 실제 용암 폭포 생성 시작");
+
+  // 화산 정상 외곽에 용암 원천 블록 6개 설치
+  // 이후 용암의 자연 유체 업데이트로 산비탈을 따라 흐르게 한다.
+  const lavaSourceY = topY - 1;
+  const lavaSourceRadius = VOLCANO.topRadius + 3;
+
+  for (let stream = 0; stream < 6; stream++) {
+    const angle = Math.PI * 2 * stream / 6;
+
+    const x = Math.floor(
+      VOLCANO.x + Math.cos(angle) * lavaSourceRadius
+    );
+
+    const z = Math.floor(
+      VOLCANO.z + Math.sin(angle) * lavaSourceRadius
+    );
+
+    try {
+      dimension.runCommand(
+        `setblock ${x} ${lavaSourceY} ${z} lava`
+      );
+
+      console.warn(
+        `[VolcanoRepair] 용암 원천 ${stream + 1}/6 생성: ${x}, ${lavaSourceY}, ${z}`
+      );
+    } catch (error) {
+      console.warn(
+        `[VolcanoRepair] 용암 원천 생성 실패: ${error}`
+      );
+    }
+
+    yield;
+  }
+
+  console.warn("[VolcanoRepair] 6갈래 용암 원천 설치 완료");
+
+  // ========================================
+  // 5. 혼합형 나선 등반로
+  // ========================================
+
+  console.warn("[VolcanoRepair] 등반로 생성 시작");
+
+  const pathSteps = 6000;
+  const pathTurns = 2.5;
+
+  for (let step = 0; step <= pathSteps; step++) {
+    const progress = step / pathSteps;
+
+    const y = Math.floor(
+      VOLCANO.baseY + 8 +
+      progress * (VOLCANO.height - 16)
+    );
+
+    const angle =
+      progress * Math.PI * 2 * pathTurns;
+
+    const radius =
+      getVolcanoRadius(y, angle) - 3.5;
+
+    const centerX =
+      VOLCANO.x + Math.cos(angle) * radius;
+
+    const centerZ =
+      VOLCANO.z + Math.sin(angle) * radius;
+
+    // 5블록 폭 등반로
+    for (let width = -3; width <= 3; width++) {
+      const x = Math.floor(
+        centerX - Math.sin(angle) * width
+      );
+
+      const z = Math.floor(
+        centerZ + Math.cos(angle) * width
+      );
+
+      // 바닥
+      placeBlock(
+        x,
+        y - 1,
+        z,
+        "minecraft:polished_basalt"
+      );
+
+      // 플레이어 이동 공간
+      placeBlock(x, y, z, "minecraft:air");
+      placeBlock(x, y + 1, z, "minecraft:air");
+    }
+
+    processed++;
+    if (processed % 200 === 0) yield;
+  }
+
+  console.warn("[VolcanoRepair] 화산 보수 완료");
+  console.warn(`[VolcanoRepair] 처리 블록: ${processed}`);
+  console.warn(`[VolcanoRepair] 접근 실패: ${skipped}`);
+
+  // 화산 내부 던전은 강화방과 분리된 독립 장소로 먼저 생성한다.
+  yield* generateVolcanoInteriorDungeon(dimension);
+  yield* generateVolcanoShrineAndForge(dimension);
+
+  // 청크 로더 반환
+  removeVolcanoChunks();
+}
+
+
+// ========================================
+// 분화구 공중 신전 + 지하 대장장이 전용 강화방
+// ========================================
+
+const BLACKSMITH_FORGE = {
+  x: 700,
+  z: 700,
+  floorY: 202,
+  interiorWidth: 15,
+  interiorHeight: 14
+};
+// ========================================
+// 화산 강화 구역 전체 배치
+// ========================================
+
+const VOLCANO_FORGE_AREA = {
+  floorY: BLACKSMITH_FORGE.floorY,
+
+  // 자석석 방
+  lodestoneRoom: {
+    minX: 709,
+    maxX: 717,
+    minZ: 696,
+    maxZ: 704
+  },
+
+  // 자동문 및 용암 차단 방
+  doorRoom: {
+    minX: 719,
+    maxX: 727,
+    minZ: 696,
+    maxZ: 704
+  },
+
+  // 용암 통로
+  lavaCorridor: {
+    minX: 729,
+    maxX: 737,
+    minZ: 698,
+    maxZ: 702
+  }
+};
+
+// ========================================
+// 10. 화산 자동문 설정
+// ========================================
+
+const VOLCANO_AUTO_DOOR = {
+  x: 723,
+  z: 700,
+  y: BLACKSMITH_FORGE.floorY + 1,
+
+  width: 4,
+  height: 4,
+
+  closedBlock: "minecraft:polished_blackstone_bricks",
+  openBlock: "minecraft:air",
+
+  open: false,
+  activated: false
+};
+
+// 추후 특수 강화 기능에서 사용하는 위치 판정 함수
+function isInsideBlacksmithForge(location) {
+  const half = 7;
+
+  return (
+    location.x >= BLACKSMITH_FORGE.x - half &&
+    location.x <= BLACKSMITH_FORGE.x + half &&
+    location.z >= BLACKSMITH_FORGE.z - half &&
+    location.z <= BLACKSMITH_FORGE.z + half &&
+    location.y >= BLACKSMITH_FORGE.floorY + 1 &&
+    location.y <= BLACKSMITH_FORGE.floorY + 14
+  );
+}
+
+// 용암 통로 최하단의 장치를 대장장이 Lv.25 이상만 활성화할 수 있다.
+// 이벤트는 생성기 안이 아닌 최상위에서 한 번만 구독한다.
+const BLACKSMITH_FORGE_ENTRY = {
+  x: BLACKSMITH_FORGE.x + 6,
+  y: BLACKSMITH_FORGE.floorY + BLACKSMITH_FORGE.interiorHeight + 2,
+  z: BLACKSMITH_FORGE.z
+};
+
+world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+  const player = event.player;
+  const block = event.block;
+  if (!block || block.typeId !== "minecraft:lodestone") return;
+  if (block.location.x !== BLACKSMITH_FORGE_ENTRY.x ||
+      block.location.y !== BLACKSMITH_FORGE_ENTRY.y ||
+      block.location.z !== BLACKSMITH_FORGE_ENTRY.z) return;
+
+  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
+    try { player.onScreenDisplay.setActionBar("§7아무 일도 일어나지 않았다."); } catch {}
+    return;
+  }
+
+  try {
+    player.teleport(
+      { x: BLACKSMITH_FORGE.x + 6.5, y: BLACKSMITH_FORGE.floorY + 1, z: BLACKSMITH_FORGE.z + 6.5 },
+      { dimension: world.getDimension("overworld") }
+    );
+  } catch (error) {
+    console.warn(`[BlacksmithForge] 입장 이동 실패: ${error}`);
+  }
+});
+
+function* generateVolcanoShrineAndForge(dimension) {
+  let count = 0;
+  const put = (x, y, z, type) => {
+    try {
+      const block = dimension.getBlock({ x, y, z });
+      if (block) block.setType(type);
+    } catch (error) {
+      // 청크/높이 접근 실패
+    }
+    count++;
+  };
+
+  const shrineY = VOLCANO.baseY + VOLCANO.height - 7; // Y=237, 용암 호수(Y=236) 바로 위
+  const cx = VOLCANO.x;
+  const cz = VOLCANO.z;
+
+  console.warn("[VolcanoStructure] 분화구 공중 신전 생성 시작");
+
+  // 1. 용암 위에 떠 있는 35x35 고대 신전 바닥
+  for (let dx = -17; dx <= 17; dx++) {
+    for (let dz = -17; dz <= 17; dz++) {
+      if (Math.abs(dx) + Math.abs(dz) > 31) continue;
+      if (dx === 0 && dz === 0) continue;
+      const edge = Math.abs(dx) === 17 || Math.abs(dz) === 17;
+      const type = edge ? "minecraft:cracked_polished_blackstone_bricks"
+        : ((dx + dz) % 7 === 0 ? "minecraft:polished_blackstone" : "minecraft:polished_blackstone_bricks");
+      put(cx + dx, shrineY, cz + dz, type);
+      if (count % 200 === 0) yield;
+    }
+  }
+
+  // 2. 네 모서리의 거대한 기둥
+  for (const sx of [-14, 14]) {
+    for (const sz of [-14, 14]) {
+      for (let y = shrineY + 1; y <= shrineY + 13; y++) {
+        put(cx + sx, y, cz + sz, y % 4 === 0
+          ? "minecraft:chiseled_polished_blackstone"
+          : "minecraft:polished_blackstone_bricks");
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
+  // 부서진 공중 잔해 장식
+  for (const [dx, dy, dz] of [
+    [-20,2,-8],[-19,1,-7],[19,3,9],[20,2,10],[-8,4,19],[-7,3,20],[9,2,-20],[10,1,-19]
+  ]) put(cx + dx, shrineY + dy, cz + dz, "minecraft:polished_blackstone_bricks");
+
+  // 3. 중앙 제단: 11x11 테두리와 용암 잠수 지점
+  for (let dx = -5; dx <= 5; dx++) {
+    for (let dz = -5; dz <= 5; dz++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== 5) continue;
+      put(cx + dx, shrineY + 1, cz + dz, "minecraft:chiseled_polished_blackstone");
+      if (count % 200 === 0) yield;
+    }
+  }
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      if (Math.abs(dx) === 2 || Math.abs(dz) === 2) {
+        put(cx + dx, shrineY + 1, cz + dz, "minecraft:polished_blackstone_bricks");
+      }
+    }
+  }
+  put(cx, shrineY + 1, cz, "minecraft:lava");
+
+  // 4. 분화구 가장자리에서 신전으로 이어지는 3블록 폭 다리
+  for (let x = cx + 18; x <= cx + 47; x++) {
+    const progress = (x - (cx + 18)) / 29;
+    const y = Math.floor(shrineY - progress * 4);
+    for (let zo = -1; zo <= 1; zo++) {
+      put(x, y, cz + zo, "minecraft:polished_blackstone_bricks");
+      put(x, y + 1, cz + zo, "minecraft:air");
+      put(x, y + 2, cz + zo, "minecraft:air");
+    }
+    if (count % 200 === 0) yield;
+  }
+
+    // ========================================
+  // 5. 신전 중앙 용암 우물과 지하 강화방 통로
+  // ========================================
+
+  const shaftX = cx;
+  const shaftZ = cz;
+
+  const shaftBottom =
+    BLACKSMITH_FORGE.floorY +
+    BLACKSMITH_FORGE.interiorHeight + 1;
+
+  // 중앙 우물의 바닥과 수직 통로
+  // 7x7 외벽, 내부 5x5 통로
+  for (let y = shaftBottom; y <= shrineY + 1; y++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+
+        const wall =
+          Math.abs(dx) === 3 ||
+          Math.abs(dz) === 3;
+
+        put(
+          shaftX + dx,
+          y,
+          shaftZ + dz,
+          wall
+            ? "minecraft:polished_blackstone_bricks"
+            : "minecraft:air"
+        );
+
+        count++;
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
+  // 우물 입구를 만들기 위해 신전 중앙 바닥 제거
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      put(cx + dx, shrineY, cz + dz, "minecraft:air");
+    }
+  }
+
+  // 중앙 용암 우물
+  // 중앙 통로는 비워 두고 주변을 용암으로 둘러싼다.
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+
+      if (dx === 0 && dz === 0) continue;
+
+      put(
+        cx + dx,
+        shrineY + 1,
+        cz + dz,
+        "minecraft:lava"
+      );
+    }
+  }
+
+  // 입구 아래쪽은 용암이 아닌 수직 통로로 연결
+  put(cx, shrineY + 1, cz, "minecraft:air");
+
+  // 통로 벽 장식
+  for (let y = shaftBottom; y <= shrineY; y += 4) {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        if (Math.abs(dx) === 2 || Math.abs(dz) === 2) {
+          put(
+            cx + dx,
+            y,
+            cz + dz,
+            "minecraft:chiseled_polished_blackstone"
+          );
+        }
+      }
+    }
+  }
+
+  // 용암 통로 내부를 실제 용암으로 채운다.
+  // 강화방 천장(Y=217)은 막고, 그 바로 위(Y=218)에 하단 활성화 장치를 둔다.
+  for (let y = shaftBottom + 2; y <= shrineY - 1; y++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        put(cx + dx, y, cz + dz, "minecraft:lava");
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
+        // ========================================
+        // 6. 15x15 지하 전용 강화방
+        // ========================================
+
+        const min = -7;
+        const max = 7;
+
+        const floorY = BLACKSMITH_FORGE.floorY;
+        const ceilingY = floorY + BLACKSMITH_FORGE.interiorHeight + 1;
+
+    for (let dx = min - 1; dx <= max + 1; dx++) {
+        for (let dz = min - 1; dz <= max + 1; dz++) {
+
+        const boundary =
+        dx === min - 1 ||
+        dx === max + 1 ||
+        dz === min - 1 ||
+        dz === max + 1;
+
+        put(
+        cx + dx,
+        floorY,
+        cz + dz,
+        boundary
+        ? "minecraft:bedrock"
+        : "minecraft:polished_blackstone_bricks"
+        );
+
+        put(
+            cx + dx,
+            ceilingY,
+            cz + dz,
+            boundary
+        ? "minecraft:bedrock"
+        : "minecraft:polished_blackstone_bricks"
+    );
+
+    if (count % 200 === 0) yield;
+  }
+}
+
+// 내부 공간과 외벽
+for (let y = floorY + 1; y < ceilingY; y++) {
+  for (let dx = min - 1; dx <= max + 1; dx++) {
+    for (let dz = min - 1; dz <= max + 1; dz++) {
+
+      const boundary =
+        dx === min - 1 ||
+        dx === max + 1 ||
+        dz === min - 1 ||
+        dz === max + 1;
+
+      put(
+        cx + dx,
+        y,
+        cz + dz,
+        boundary
+          ? "minecraft:bedrock"
+          : "minecraft:air"
+      );
+
+      if (count % 200 === 0) yield;
+    }
+  }
+}
+
+// 중앙 특수 강화 장치
+put(cx, floorY + 1, cz, "minecraft:lodestone");
+put(cx, floorY + 2, cz, "minecraft:smithing_table");
+
+// 강화 장치 주변 장식
+for (const [dx, dz] of [[-2,0],[2,0],[0,-2],[0,2]]) {
+  put(cx + dx, floorY + 1, cz + dz, "minecraft:crying_obsidian");
+  put(cx + dx, floorY + 2, cz + dz, "minecraft:magma_block");
+}
+
+// 네 모서리 장식과 조명
+for (const [dx, dz] of [[-5,-5],[-5,5],[5,-5],[5,5]]) {
+  put(cx + dx, floorY + 1, cz + dz, "minecraft:chiseled_polished_blackstone");
+  put(cx + dx, floorY + 2, cz + dz, "minecraft:soul_lantern");
+}
+
+// 내부 기둥
+for (const dx of [-6, 6]) {
+  for (const dz of [-6, 6]) {
+    for (let y = floorY + 1; y <= floorY + 7; y++) {
+      put(cx + dx, y, cz + dz, "minecraft:polished_blackstone_bricks");
+    }
+  }
+}
+// ========================================
+// 7. 강화방 동쪽 출입구
+// ========================================
+
+const forgeDoorX = cx + 8;
+
+for (let y = floorY + 1; y <= floorY + 4; y++) {
+  for (let dz = -1; dz <= 1; dz++) {
+    put(
+      forgeDoorX,
+      y,
+      cz + dz,
+      "minecraft:air"
+    );
+  }
+}
+
+// ========================================
+// 8. 자석석 방 서쪽 출입구
+// ========================================
+
+const lodestoneRoom = VOLCANO_FORGE_AREA.lodestoneRoom;
+
+for (let y = floorY + 1; y <= floorY + 4; y++) {
+  for (let z = lodestoneRoom.minZ + 3; z <= lodestoneRoom.maxZ - 3; z++) {
+    put(
+      lodestoneRoom.minX,
+      y,
+      z,
+      "minecraft:air"
+    );
+  }
+}
+  // 강화방 내부 조명 강화
+  // 천장에 밝은 조명을 넓게 분산 배치
+  for (let dx = -6; dx <= 6; dx += 8) {
+    for (let dz = -6; dz <= 6; dz += 8) {
+      if (dx === 0 && dz === 0) continue;
+
+      put(
+        cx + dx,
+        ceilingY - 1,
+        cz + dz,
+        "minecraft:sea_lantern"
+      );
+
+      if (count % 200 === 0) yield;
+    }
+  }
+  
+  // ========================================
+  // 9. 용암 통로 측면 밀폐형 자석석 제어실
+  // ========================================
+
+  const controlX = 713;
+  const controlZ = 700;
+
+  // 7-1. 제어실 외벽과 내부 공간
+  // 5x5 구조, 내부 3x3
+  for (let y = shaftBottom + 1; y <= shaftBottom + 3; y++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const wall =
+          Math.abs(dx) === 2 ||
+          Math.abs(dz) === 2;
+
+        put(
+          controlX + dx,
+          y,
+          controlZ + dz,
+          wall
+            ? "minecraft:bedrock"
+            : "minecraft:air"
+        );
+
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
+  // 7-2. 제어실 바닥과 천장
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      put(
+        controlX + dx,
+        shaftBottom,
+        controlZ + dz,
+        "minecraft:polished_blackstone_bricks"
+      );
+
+      put(
+        controlX + dx,
+        shaftBottom + 4,
+        controlZ + dz,
+        "minecraft:bedrock"
+      );
+    }
+  }
+
+  // 7-4. 제어실 내부 발판
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      if (dx === 0 && dz === 1) continue;
+
+      put(
+        controlX + dx,
+        shaftBottom,
+        controlZ + dz,
+        "minecraft:polished_blackstone_bricks"
+      );
+    }
+  }
+
+  // 7-5. 자석석 설치
+  put(
+    controlX,
+    shaftBottom + 1,
+    controlZ,
+    "minecraft:lodestone"
+  );
+
+  // 자석석 앞의 상호작용 공간 확보
+  put(controlX + 1, shaftBottom + 1, controlZ, "minecraft:air");
+  put(controlX + 1, shaftBottom + 2, controlZ, "minecraft:air");
+  put(controlX + 1, shaftBottom + 3, controlZ, "minecraft:air");
+
+  console.warn("[BlacksmithForge] 측면 밀폐형 자석석 제어실 생성 완료");
+  // 자동문 생성
+  generateVolcanoAutoDoor(dimension);
+  // 자동문 접근 및 통과 감지 시작
+  startVolcanoAutoDoorController(dimension);
+  console.warn("[VolcanoStructure] 공중 신전 및 전용 강화방 생성 완료");
+
+}
+// ========================================
+// 화산 자동문 생성
+// ========================================
+
+function generateVolcanoAutoDoor(dimension) {
+  const door = VOLCANO_AUTO_DOOR;
+
+  // 좌우 문틀
+  for (let y = 0; y < door.height + 2; y++) {
+    for (const z of [696, 705]) {
+      dimension.getBlock({
+        x: door.x,
+        y: door.y + y,
+        z
+      })?.setType(door.closedBlock);
+    }
+  }
+
+  setVolcanoDoorState(dimension, false);
+
+  console.warn("[VolcanoDoor] 좌우 슬라이딩 자동문 생성 완료");
+}
+
+// ========================================
+// 대장장이 Lv.25 전용 자동문 활성화
+// ========================================
+
+world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+  const { player, block } = event;
+
+  // 자석석 제어실의 자석석인지 확인
+  if (
+    block.location.x !== 713 ||
+    block.location.y !== 218 ||
+    block.location.z !== 700
+  ) {
+    return;
+  }
+
+  // 이미 활성화된 경우
+  if (VOLCANO_AUTO_DOOR.activated) {
+    return;
+  }
+
+  // 대장장이 직업 확인
+  if (getJob(player) !== "smith") {
+    player.sendMessage("§c대장장이만 자석석을 활성화할 수 있습니다.");
+    return;
+  }
+
+  // 대장장이 레벨 확인
+  if (getJobLevel(player, "smith") < 25) {
+    player.sendMessage("§c대장장이 Lv.25 이상부터 활성화할 수 있습니다.");
+    return;
+  }
+
+  // 자동문 활성화
+  VOLCANO_AUTO_DOOR.activated = true;
+
+  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다.");
+  player.sendMessage("§7자동문 출입 시스템이 작동합니다.");
+
+  console.warn("[VolcanoDoor] 대장장이 Lv.25 이상 플레이어가 활성화함");
+});
+
+// ========================================
+// 화산 자동문 접근 및 통과 감지
+// ========================================
+
+let volcanoDoorControllerStarted = false;
+
+function startVolcanoAutoDoorController(dimension) {
+  if (volcanoDoorControllerStarted) return;
+  volcanoDoorControllerStarted = true;
+
+  const door = VOLCANO_AUTO_DOOR;
+  const passingPlayers = new Map();
+
+  system.runInterval(() => {
+    // 활성화되지 않았다면 문은 닫힌 상태 유지
+    if (!door.activated) {
+      passingPlayers.clear();
+
+      if (door.open) {
+        setVolcanoDoorState(dimension, false);
+      }
+      return;
+    }
+
+    const players = world.getAllPlayers().filter(
+      player => player.dimension.id === dimension.id
+    );
+
+    const presentIds = new Set(players.map(player => player.id));
+
+    // 접속 종료한 플레이어 기록 제거
+    for (const id of passingPlayers.keys()) {
+      if (!presentIds.has(id)) {
+        passingPlayers.delete(id);
+      }
+    }
+
+    for (const player of players) {
+     const x = player.location.x;
+        const y = player.location.y;
+        const z = player.location.z;
+
+        // 문 통로의 3차원 접근 범위 확인
+        if (
+          Math.abs(z - door.z) > 3.5 ||
+          Math.abs(y - (door.y + door.height / 2)) > 1.5
+        ) {
+          continue;
+        }
+
+        const distanceX = x - door.x;
+
+      // 문에 접근하면 통과 방향 기록
+      if (
+        !passingPlayers.has(player.id) &&
+        Math.abs(distanceX) <= 3
+      ) {
+        passingPlayers.set(
+          player.id,
+          distanceX >= 0 ? 1 : -1
+        );
+
+        if (!door.open) {
+          setVolcanoDoorState(dimension, true);
+        }
+      }
+
+      // 반대편으로 통과했는지 확인
+      const direction = passingPlayers.get(player.id);
+
+      if (direction === 1 && distanceX <= -2.5) {
+        passingPlayers.delete(player.id);
+      }
+
+      if (direction === -1 && distanceX >= 2.5) {
+        passingPlayers.delete(player.id);
+      }
+    }
+
+    // 모든 플레이어가 통과하면 문 닫기
+    if (passingPlayers.size === 0 && door.open) {
+      setVolcanoDoorState(dimension, false);
+    }
+
+  }, 1);
+
+  console.warn("[VolcanoDoor] 자동문 감지 시스템 시작");
+}
+
+function setVolcanoDoorState(dimension, open) {
+  const door = VOLCANO_AUTO_DOOR;
+
+  for (let y = 0; y < door.height; y++) {
+    // 기존 문짝 위치 비우기
+    for (let z = 699; z <= 702; z++) {
+      dimension.getBlock({
+        x: door.x,
+        y: door.y + y,
+        z
+      })?.setType("minecraft:air");
+    }
+
+    if (open) {
+      // 왼쪽 문짝은 왼쪽으로, 오른쪽 문짝은 오른쪽으로 이동
+      dimension.getBlock({
+        x: door.x,
+        y: door.y + y,
+        z: 697
+      })?.setType(door.closedBlock);
+
+      dimension.getBlock({
+        x: door.x,
+        y: door.y + y,
+        z: 698
+      })?.setType(door.closedBlock);
+
+      dimension.getBlock({
+        x: door.x,
+        y: door.y + y,
+        z: 703
+      })?.setType(door.closedBlock);
+
+      dimension.getBlock({
+        x: door.x,
+        y: door.y + y,
+        z: 704
+      })?.setType(door.closedBlock);
+    } else {
+      // 닫힐 때 중앙으로 복귀
+      for (let z = 699; z <= 702; z++) {
+        dimension.getBlock({
+          x: door.x,
+          y: door.y + y,
+          z
+        })?.setType(door.closedBlock);
+      }
+    }
+  }
+
+  door.open = open;
+}
+
+// ========================================
+// 화산 내부 고대 신전 던전
+// ========================================
+
+const VOLCANO_DUNGEON = {
+  x: 700,
+  y: 105,
+  z: 700,
+  width: 111,
+  height: 97,
+  depth: 111
+};
+
+function* generateVolcanoInteriorDungeon(dimension) {
+  const d = VOLCANO_DUNGEON;
+  const minX = d.x - Math.floor(d.width / 2);
+  const maxX = minX + d.width - 1;
+  const minZ = d.z - Math.floor(d.depth / 2);
+  const maxZ = minZ + d.depth - 1;
+  const minY = d.y;
+  const maxY = minY + d.height - 1;
+
+  const brick = "minecraft:polished_blackstone_bricks";
+  const cracked = "minecraft:cracked_polished_blackstone_bricks";
+  const blackstone = "minecraft:polished_blackstone";
+  const basalt = "minecraft:polished_basalt";
+  const chiseled = "minecraft:chiseled_polished_blackstone";
+  const air = "minecraft:air";
+  let count = 0;
+  let skipped = 0;
+
+  const put = (x, y, z, type) => {
+    try {
+      const block = dimension.getBlock({ x, y, z });
+      if (!block) { skipped++; return; }
+      block.setType(type);
+    } catch { skipped++; }
+    count++;
+  };
+
+  const checkpoint = function* () {
+    if (count > 0 && count % 200 === 0) yield;
+  };
+
+  console.warn("[VolcanoDungeon] 111×91×111 고대 신전 던전 생성 시작");
+
+  // 1. 외벽과 내부 공간 확보. 외부 지형과 던전 내부가 섞이지 않도록 내부를 비운다.
+  for (let x = minX; x <= maxX; x++) {
+    for (let y = minY; y <= maxY; y++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        const shell = x === minX || x === maxX || y === minY || y === maxY || z === minZ || z === maxZ;
+        if (shell) {
+          const edgePattern = ((x + z + y) % 13 === 0);
+          put(x, y, z, edgePattern ? cracked : brick);
+        } else {
+          put(x, y, z, air);
+        }
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
+  
+  // ========================================
+  // 2. 층별 바닥 및 북쪽 계단 매립 공간
+  // ========================================
+
+  const floorLevels = [
+    minY + 18,
+    minY + 46,
+    minY + 74
+  ];
+
+  // 입구 반대편인 북쪽 끝
+  const stairCenterX = d.x;
+  const stairCenterZ = minZ + 8;
+
+  for (let floorIndex = 0; floorIndex < floorLevels.length; floorIndex++) {
+    const floorY = floorLevels[floorIndex];
+
+    for (let x = minX + 1; x < maxX; x++) {
+      for (let z = minZ + 1; z < maxZ; z++) {
+        const dx = x - stairCenterX;
+        const dz = z - stairCenterZ;
+
+        // 북쪽 계단 구멍 확보
+        if (dx * dx + dz * dz <= 10 * 10) continue;
+
+        const border =
+          Math.abs(x - d.x) >= 52 ||
+          Math.abs(z - d.z) >= 52;
+
+        const pattern =
+          (Math.abs(x - d.x) +
+           Math.abs(z - d.z) +
+           floorIndex * 3) % 11 === 0;
+
+        put(
+          x,
+          floorY,
+          z,
+          border
+            ? cracked
+            : pattern
+              ? blackstone
+              : brick
+        );
+
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
+  // 북쪽 벽을 두껍게 만들어 계단을 절반 매립
+  for (let x = stairCenterX - 11; x <= stairCenterX + 11; x++) {
+    for (let z = minZ; z <= minZ + 8; z++) {
+      for (let y = minY + 1; y <= maxY - 1; y++) {
+        put(
+          x,
+          y,
+          z,
+          "minecraft:polished_blackstone_bricks"
+        );
+
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
+
+  // 3. 중앙 홀을 둘러싼 수직 기둥과 각 층의 조명
+  for (const dx of [-22, -12, 12, 22]) {
+    for (const dz of [-22, 22]) {
+      for (let y = minY + 2; y <= maxY - 2; y++) {
+        put(d.x + dx, y, d.z + dz, y % 6 === 0 ? chiseled : basalt);
+        if (count % 200 === 0) yield;
+      }
+      put(d.x + dx, maxY - 1, d.z + dz, "minecraft:soul_lantern");
+    }
+  }
+
+  
+  // ========================================
+  // 4. 북쪽 벽 매립형 대형 나선 계단
+  // ========================================
+
+  console.warn("[VolcanoDungeon] 벽 매립형 나선 계단 생성");
+
+  const stairSteps = 216;
+  const stairTurns = 3.5;
+  const stairRadius = 7.5;
+
+  for (let step = 0; step < stairSteps; step++) {
+    const progress = step / stairSteps;
+
+    const y =
+      minY + 6 + Math.floor(step / 3);
+
+    const angle =
+      progress * Math.PI * 2 * stairTurns;
+
+    const centerX =
+      stairCenterX + Math.cos(angle) * stairRadius;
+
+    const centerZ =
+      stairCenterZ + Math.sin(angle) * stairRadius;
+
+    // 계단 발판: 항상 정확히 5블록
+        for (let width = -2; width <= 2; width++) {
+     const x = Math.floor(
+    centerX - Math.sin(angle) * width
+     );
+
+     const z = Math.floor(
+     centerZ + Math.cos(angle) * width
+        );
+
+        put(
+        x,
+        y,
+        z,
+        "minecraft:polished_blackstone_bricks"
+        );
+
+        // 머리 위 이동 공간
+         put(x, y + 1, z, air);
+          put(x, y + 2, z, air);
+          put(x, y+3, z, air);
+    }
+
+    // 바깥쪽 난간
+    const outerX = Math.floor(
+      stairCenterX + Math.cos(angle) * 10
+    );
+
+    const outerZ = Math.floor(
+      stairCenterZ + Math.sin(angle) * 10
+    );
+
+    put(
+      outerX,
+      y + 1,
+      outerZ,
+      "minecraft:polished_blackstone_brick_wall"
+    );
+
+    // 벽 안쪽 장식 기둥
+    if (step % 18 === 0) {
+      const wallX = Math.floor(
+        stairCenterX + Math.cos(angle) * 4
+      );
+
+      const wallZ = Math.floor(
+        stairCenterZ + Math.sin(angle) * 4
+      );
+
+      put(
+        wallX,
+        y + 1,
+        wallZ,
+        "minecraft:chiseled_polished_blackstone"
+      );
+
+      put(
+        wallX,
+        y + 2,
+        wallZ,
+        "minecraft:soul_lantern"
+      );
+
+      put(
+        wallX,
+        y + 3,
+        wallZ,
+        "minecraft:chain"
+      );
+    }
+
+    if (count % 200 === 0) yield;
+  }
+
+  // 계단 상단과 하단 연결부 장식
+  for (const y of [minY + 5, minY + 77]) {
+    for (let dx = -10; dx <= 10; dx++) {
+      for (let dz = -10; dz <= 10; dz++) {
+        const distance = Math.sqrt(dx * dx + dz * dz);
+
+        if (distance < 9 || distance > 10) continue;
+
+        put(
+          stairCenterX + dx,
+          y,
+          stairCenterZ + dz,
+          "minecraft:chiseled_polished_blackstone"
+        );
+      }
+    }
+  }
+
+  console.warn("[VolcanoDungeon] 나선 계단 생성 완료");
+
+
+  // 5. 1층 중앙 홀과 문양
+  for (let dx = -20; dx <= 20; dx++) {
+    for (let dz = -20; dz <= 20; dz++) {
+      const distance = Math.sqrt(dx * dx + dz * dz);
+      if (distance >= 17 && distance <= 19) {
+        put(d.x + dx, minY + 1, d.z + dz, cracked);
+      } else if (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) {
+        put(d.x + dx, minY + 1, d.z + dz, blackstone);
+      }
+      if (count % 200 === 0) yield;
+    }
+  }
+
+  // 6. 서쪽 고대 보관실 (1층)
+  const storageMinX = d.x - 49, storageMaxX = d.x - 25;
+  const storageMinZ = d.z - 17, storageMaxZ = d.z + 17;
+  for (let x = storageMinX; x <= storageMaxX; x++) {
+    for (let z = storageMinZ; z <= storageMaxZ; z++) {
+      const wall = x === storageMinX || x === storageMaxX || z === storageMinZ || z === storageMaxZ;
+      if (wall) {
+        for (let y = minY + 2; y <= minY + 10; y++) {
+          put(x, y, z, y % 4 === 0 ? cracked : brick);
+          if (count % 200 === 0) yield;
+        }
+      }
+      if ((x + z) % 9 === 0) put(x, minY + 1, z, blackstone);
+    }
+  }
+  // 중앙 홀과 연결되는 보관실 출입구
+  for (let y = minY + 2; y <= minY + 4; y++) {
+    for (let z = d.z - 2; z <= d.z + 2; z++) put(storageMaxX, y, z, air);
+  }
+  for (const x of [d.x - 45, d.x - 37, d.x - 29]) {
+    for (const z of [d.z - 12, d.z + 12]) {
+      put(x, minY + 2, z, "minecraft:barrel");
+      put(x, minY + 3, z, "minecraft:chain");
+    }
+  }
+
+  // 7. 동쪽 용암 제련실 (1층, 용암 노출 없이 마그마 블록 장식)
+  const forgeMinX = d.x + 25, forgeMaxX = d.x + 49;
+  for (let x = forgeMinX; x <= forgeMaxX; x++) {
+    for (let z = storageMinZ; z <= storageMaxZ; z++) {
+      const wall = x === forgeMinX || x === forgeMaxX || z === storageMinZ || z === storageMaxZ;
+      if (wall) {
+        for (let y = minY + 2; y <= minY + 10; y++) {
+          put(x, y, z, y % 4 === 0 ? chiseled : basalt);
+          if (count % 200 === 0) yield;
+        }
+      }
+    }
+  }
+  // 중앙 홀과 연결되는 제련실 출입구
+  for (let y = minY + 2; y <= minY + 4; y++) {
+    for (let z = d.z - 2; z <= d.z + 2; z++) put(forgeMinX, y, z, air);
+  }
+  for (let z = d.z - 12; z <= d.z + 12; z++) {
+    put(d.x + 37, minY + 1, z, "minecraft:magma_block");
+  }
+  for (const [dx, dz] of [[30, -12], [30, 12], [44, -12], [44, 12]]) {
+    put(d.x + dx, minY + 2, d.z + dz, "minecraft:blast_furnace");
+    put(d.x + dx, minY + 3, d.z + dz, "minecraft:chain");
+  }
+
+ 
+  // ========================================
+  // 8. 최상층 대형 용 보스 전투장
+  // ========================================
+
+  console.warn("[VolcanoDungeon] 대형 용 보스방 생성 시작");
+
+  const bossFloorY = floorLevels[2];
+
+  const bossMinX = d.x - 45;
+  const bossMaxX = d.x + 45;
+  const bossMinZ = d.z - 45;
+  const bossMaxZ = d.z + 35;
+
+  const bossCeilingY = Math.min(bossFloorY + 22, maxY - 1);
+
+  // 71x71 보스방 바닥
+  for (let x = bossMinX; x <= bossMaxX; x++) {
+    for (let z = bossMinZ; z <= bossMaxZ; z++) {
+      const edge =
+        x === bossMinX ||
+        x === bossMaxX ||
+        z === bossMinZ ||
+        z === bossMaxZ;
+
+      const pattern =
+        (x + z) % 9 === 0;
+
+      put(
+        x,
+        bossFloorY,
+        z,
+        edge
+          ? cracked
+          : pattern
+            ? blackstone
+            : brick
+      );
+
+      if (count % 200 === 0) yield;
+    }
+  }
+
+  // 외벽과 천장
+  for (let y = bossFloorY + 1; y <= bossCeilingY; y++) {
+    for (let x = bossMinX; x <= bossMaxX; x++) {
+      for (let z = bossMinZ; z <= bossMaxZ; z++) {
+        const wall =
+          x === bossMinX ||
+          x === bossMaxX ||
+          z === bossMinZ ||
+          z === bossMaxZ;
+
+        const ceiling = y === bossCeilingY;
+
+        if (wall || ceiling) {
+          const material =
+            y % 5 === 0
+              ? chiseled
+              : brick;
+
+          put(x, y, z, material);
+        } else {
+          put(x, y, z, air);
+        }
+
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
+  // 남쪽 입구 개방
+  for (let x = d.x - 3; x <= d.x + 3; x++) {
+    for (let y = bossFloorY + 1; y <= bossFloorY + 6; y++) {
+      put(x, y, bossMaxZ, air);
+    }
+  }
+
+  // 보스방 외곽의 거대한 장식 기둥
+  for (const x of [bossMinX + 4, bossMaxX - 4]) {
+    for (const z of [bossMinZ + 4, bossMaxZ - 4]) {
+      for (let y = bossFloorY + 1; y <= bossFloorY + 22; y++) {
+        put(
+          x,
+          y,
+          z,
+          y % 5 === 0 ? chiseled : basalt
+        );
+
+        if (count % 200 === 0) yield;
+      }
+
+      put(
+        x,
+        bossFloorY + 23,
+        z,
+        "minecraft:soul_lantern"
+      );
+    }
+  }
+
+  // 중앙의 고대 문양
+  for (let dx = -20; dx <= 20; dx++) {
+    for (let dz = -20; dz <= 20; dz++) {
+      const distance = Math.sqrt(dx * dx + dz * dz);
+
+      if (distance >= 17 && distance <= 19) {
+        put(
+          d.x + dx,
+          bossFloorY + 1,
+          d.z - 20 + dz,
+          chiseled
+        );
+      }
+
+      if (count % 200 === 0) yield;
+    }
+  }
+
+  console.warn("[VolcanoDungeon] 대형 용 보스방 생성 완료");
+
+  // 보스실 남쪽 벽 중앙 출입구
+  for (let y = bossFloorY + 1; y <= bossFloorY + 5; y++) {
+    for (let x = d.x - 2; x <= d.x + 2; x++) put(x, y, bossMinZ, air);
+  }
+  for (let dx = -14; dx <= 14; dx++) {
+    for (let dz = -9; dz <= 9; dz++) {
+      const distance = Math.sqrt(dx * dx + dz * dz);
+      if (distance >= 12 && distance <= 14) {
+        put(d.x + dx, bossFloorY + 1, d.z - 37 + dz, chiseled);
+      }
+    }
+  }
+  for (const dx of [-17, 17]) {
+    for (const dz of [-44, -30]) {
+      for (let y = bossFloorY + 2; y <= bossFloorY + 13; y++) {
+        put(d.x + dx, y, d.z + dz, y % 4 === 0 ? chiseled : basalt);
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+  put(d.x, bossFloorY + 1, d.z - 37, "minecraft:polished_blackstone_bricks");
+  put(d.x, bossFloorY + 2, d.z - 37, "minecraft:crying_obsidian");
+
+  // 9. 남쪽 5블록 폭 입구 통로
+  const corridorY = minY;
+  for (let z = d.z + 38; z <= maxZ; z++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      put(d.x + dx, corridorY, z, brick);
+      put(d.x + dx, corridorY + 5, z, brick);
+      for (let y = corridorY + 1; y < corridorY + 5; y++) put(d.x + dx, y, z, air);
+      if (count % 200 === 0) yield;
+    }
+  }
+  // 남쪽 외벽 입구 개방
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let y = minY + 1; y <= minY + 5; y++) put(d.x + dx, y, maxZ, air);
+  }
+
+  // 10. 상층 복도 기둥과 조명 장식
+  for (const floorY of floorLevels) {
+    for (const dx of [-42, 42]) {
+      for (const dz of [-42, 0, 42]) {
+        for (let y = floorY + 1; y <= floorY + 7; y++) {
+          put(d.x + dx, y, d.z + dz, y % 3 === 0 ? chiseled : basalt);
+          if (count % 200 === 0) yield;
+        }
+        put(d.x + dx, floorY + 8, d.z + dz, "minecraft:soul_lantern");
+      }
+    }
+  }
+
+  console.warn("[VolcanoDungeon] 생성 완료");
+  console.warn(`[VolcanoDungeon] 처리 블록: ${count}`);
+  console.warn(`[VolcanoDungeon] 접근 실패: ${skipped}`);
+}
+
+
+// ========================================
+// 화산 보수 실행
+// ========================================
+
+let volcanoRepairStarted = false;
+
+function startVolcanoRepair() {
+  if (volcanoRepairStarted) return;
+
+  volcanoRepairStarted = true;
+
+  console.warn("[VolcanoRepair] 화산 생성 및 보수 준비 시작");
+
+  removeVolcanoChunks();
+
+  system.runTimeout(() => {
+    loadVolcanoChunks();
+
+    system.runTimeout(() => {
+      console.warn("[VolcanoRepair] 화산 생성 작업 시작");
+      system.runJob(generateVolcano());
+    }, 200);
+
+  }, 40);
+}
+// ========================================
+// 화산 생성 실행
+// ========================================
+
+system.runTimeout(() => {
+  startVolcanoRepair();
+}, 100);
+
+// ========================================
+// 화산 전용 청크 로더
+// ========================================
+
+function loadVolcanoChunks() {
+  const dimension = world.getDimension("overworld");
+
+const ranges = [
+  [464, 623, 464, 623],
+  [624, 783, 464, 623],
+  [784, 943, 464, 623],
+
+  [464, 623, 624, 783],
+  [624, 783, 624, 783],
+  [784, 943, 624, 783],
+
+  [464, 623, 784, 943],
+  [624, 783, 784, 943],
+  [784, 943, 784, 943]
+];
+
+
+  for (let i = 0; i < ranges.length; i++) {
+    const [x1, x2, z1, z2] = ranges[i];
+
+    try {
+      const result = dimension.runCommand(
+        `tickingarea add ${x1} -64 ${z1} ${x2} 319 ${z2} volcano_${i + 1} true`
+      );
+
+      console.warn(
+        `[VolcanoLoader] ${i + 1}번 구역 결과: ` +
+        `successCount=${result?.successCount}, ` +
+        `statusMessage=${result?.statusMessage}`
+);
+    } catch (error) {
+      console.warn(`[VolcanoLoader] ${i + 1}번 구역 오류: ${error}`);
+    }
+  }
+ try {
+  const result = dimension.runCommand("tickingarea list");
+
+  console.warn(
+    "[VolcanoLoader] 청크 로더 목록: " +
+    String(result?.statusMessage ?? "응답 메시지 없음")
+  );
+} catch (error) {
+  console.warn("[VolcanoLoader] 목록 확인 실패: " + error);
+}
+}
+
+// ========================================
+// 화산 청크 로더 반환
+// ========================================
+
+function removeVolcanoChunks() {
+  const dimension = world.getDimension("overworld");
+
+  for (let i = 1; i <= 9; i++) {
+    try {
+      dimension.runCommand(
+        `tickingarea remove volcano_${i}`
+      );
+    } catch (error) {
+      console.warn(`[VolcanoLoader] ${i}번 로더 반환 오류: ${error}`);
+    }
+  }
+
+  console.warn("[VolcanoLoader] 화산 청크 로더 9개 반환 완료");
+}
+
