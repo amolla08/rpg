@@ -8,7 +8,7 @@ Minecraft Bedrock용 직업 생존 RPG 행동 팩입니다.
 
 - `src/00-bootstrap-and-config.js`: 초기화 및 공통 설정
 - `src/01-job-progression.js`: 직업·경험치·레벨
-- `src/02-storage.js`: 직업 연계 창고
+- `src/02-storage.js`: 6개 직업 연계 거래소 (채널당 거래 슬롯 1개)
 - `src/03-catalog-and-job-selection.js`: 도감 및 직업 선택
 - `src/04-starter-dungeon-and-admin.js`: 시험 던전 및 관리자 명령
 - `src/05-job-passives.js`: 직업별 상시 능력
@@ -32,4 +32,4 @@ npm run build
 
 ## 실행 전 참고
 
-이 프로젝트의 가상 창고는 사전 공개(베타) Script API를 사용하므로, 월드에서 **Beta APIs 실험 기능**이 필요합니다. `manifest.json`의 API 의존성은 현재 작성된 기준값이며, 사용 중인 Minecraft Bedrock 버전과 맞는지 확인한 뒤 적용하세요.
+`manifest.json`의 Script API 의존성은 현재 작성된 기준값이며, 사용 중인 Minecraft Bedrock 버전과 맞는지 확인한 뒤 적용하세요.
