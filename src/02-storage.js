@@ -150,7 +150,7 @@ function showTradeChannelMenu(player, channelKey) {
   const isOwner = offer && offer.ownerId === player.id;
 
   const body = isProcessing
-    ? `${channel.desc}\\n\\n§e거래 처리 중입니다. 잠시 후 다시 확인하세요.`
+    ? `${channel.desc}\n\n§e거래 처리 중입니다. 잠시 후 다시 확인하세요.`
     : offer
     ? `${channel.desc}\n\n§f등록 물품: §e${formatTradeItemName(offer.typeId, offer.nameTag)}\n§f수량: §e${offer.amount}개\n§f등록자: §e${offer.ownerName || "알 수 없음"}\n\n${isOwner ? "§a내가 등록한 거래입니다." : "§7내용을 확인하고 수락할 수 있습니다."}`
     : `${channel.desc}\n\n§7현재 등록된 거래가 없습니다.`;
@@ -325,7 +325,14 @@ function cancelTradeOffer(player, channelKey) {
     return;
   }
 
-  if (!giveTradeStack(player, offer)) return;
+  if (!saveTradeOffer(channelKey, { ...offer, status: "processing", cancelledBy: player.id })) {
+    notify(player, "§c거래 취소를 시작하지 못했습니다.");
+    return;
+  }
+  if (!giveTradeStack(player, offer)) {
+    saveTradeOffer(channelKey, offer);
+    return;
+  }
   if (!saveTradeOffer(channelKey, null)) {
     // 저장 삭제에 실패하면 중복 수령을 막기 위해 지급된 아이템을 회수할 수 없으므로 완료를 알리지 않는다.
     notify(player, "§c거래 상태 저장에 실패했습니다. 관리자 확인이 필요합니다.");
@@ -343,6 +350,10 @@ function acceptTradeOffer(player, channelKey) {
   }
 
   const offer = loadTradeOffer(channelKey);
+  if (offer?.status === "processing") {
+    notify(player, "§e이미 처리 중인 거래입니다. 잠시 기다려 주세요.");
+    return;
+  }
   if (!offer) {
     notify(player, "§c이미 종료된 거래입니다.");
     showTradeChannelMenu(player, channelKey);
