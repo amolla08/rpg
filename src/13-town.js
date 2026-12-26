@@ -603,7 +603,7 @@ function showRepairNpc(player) {
     player.sendMessage("§c수리점은 대장장이 Lv.20 '장비 수리 기술' 해금 후 이용할 수 있습니다.");
     return;
   }
-  player.sendMessage("§a장비 수리 기술이 해금되었습니다. 작업장 내 모루와 숫돌을 이용하세요.");
+  player.sendMessage("§a장비 수리 기술이 해금되었습니다. 수리점 내 모루와 숫돌을 이용하세요.");
 }
 function showExplorerMapAccess(player) {
   const data = loadExplorerMapData();
