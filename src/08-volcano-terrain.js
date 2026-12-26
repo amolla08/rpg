@@ -1,0 +1,366 @@
+// 거대 화산 생성 시스템
+// ========================================
+
+const VOLCANO = {
+  x: 700,
+  z: 700,
+  baseY: 64,
+  height: 180,
+  baseRadius: 230,
+  topRadius: 65,
+  craterRadius: 45,
+  craterDepth: 45
+};
+
+let volcanoStarted = false;
+
+
+// ========================================
+// 기존 화산 보수 시스템
+// ========================================
+
+
+function* generateVolcano() {
+  const dimension = world.getDimension("overworld");
+
+  const topY = VOLCANO.baseY + VOLCANO.height;
+
+  let processed = 0;
+  let skipped = 0;
+
+  const airTypes = [
+    "minecraft:air",
+    "minecraft:cave_air",
+    "minecraft:void_air"
+  ];
+
+  // 새 화산 외형 계산
+  function getVolcanoRadius(y, angle) {
+    const progress = Math.max(0, Math.min(
+      1,
+      (y - VOLCANO.baseY) / VOLCANO.height
+    ));
+
+    const baseRadius =
+      VOLCANO.topRadius +
+      (VOLCANO.baseRadius - VOLCANO.topRadius) *
+      Math.pow(1 - progress, 0.78);
+
+    const variation =
+      Math.sin(angle * 3 + progress * 8) * 3 +
+      Math.sin(angle * 7 - progress * 13) * 1.5;
+
+    return baseRadius + variation;
+  }
+
+  function placeBlock(x, y, z, type) {
+    try {
+      const block = dimension.getBlock({ x, y, z });
+
+      if (!block) {
+        skipped++;
+        return;
+      }
+
+      block.setType(type);
+    } catch (error) {
+      skipped++;
+    }
+  }
+
+ 
+ 
+  // ========================================
+  // 1. 화산 내부 전체 채우기
+  // ========================================
+
+  console.warn("[VolcanoRepair] 화산 내부 채우기 시작");
+
+  for (
+    let y = VOLCANO.baseY + 2;
+    y < topY - 1;
+    y++
+  ) {
+    const progress =
+      (y - VOLCANO.baseY) / VOLCANO.height;
+
+    const radius = Math.ceil(
+      VOLCANO.topRadius +
+      (VOLCANO.baseRadius - VOLCANO.topRadius) *
+      Math.pow(1 - progress, 0.78) + 5
+    );
+
+    let material = "minecraft:basalt";
+
+    if (progress < 0.25) {
+      material = "minecraft:blackstone";
+    } else if (progress > 0.8) {
+      material = "minecraft:polished_basalt";
+    }
+
+    for (let dx = -radius; dx <= radius; dx++) {
+      const maxDz = Math.floor(
+        Math.sqrt(radius * radius - dx * dx)
+      );
+
+      for (let dz = -maxDz; dz <= maxDz; dz++) {
+        const angle = Math.atan2(dz, dx);
+        const distance = Math.sqrt(dx * dx + dz * dz);
+        const localRadius = getVolcanoRadius(y, angle);
+
+        if (distance > localRadius) continue;
+
+        // 분화구의 그릇 형태 공간 보존
+        if (y >= topY - VOLCANO.craterDepth) {
+          const depth = topY - y;
+
+          const craterRadius =
+            VOLCANO.craterRadius -
+            (VOLCANO.craterRadius - 12) *
+            (depth / VOLCANO.craterDepth);
+
+          if (distance < craterRadius - 1) continue;
+        }
+
+        try {
+          const block = dimension.getBlock({
+            x: VOLCANO.x + dx,
+            y,
+            z: VOLCANO.z + dz
+          });
+
+          // 공기만 채우고 기존 블록은 보존
+          if (block && airTypes.includes(block.typeId)) {
+            block.setType(material);
+          }
+        } catch (error) {
+          skipped++;
+        }
+
+        processed++;
+
+        if (processed % 200 === 0) yield;
+      }
+    }
+  }
+
+  console.warn("[VolcanoRepair] 화산 내부 채우기 완료");
+
+
+  console.warn("[VolcanoRepair] 화산 내부 채우기 완료");
+
+
+  console.warn("[VolcanoRepair] 외곽 확장 완료");
+
+  // ========================================
+  // 2. 분화구 내부 벽 보수
+  // ========================================
+
+  console.warn("[VolcanoRepair] 분화구 보수 시작");
+
+  for (let depth = 1; depth <= VOLCANO.craterDepth; depth++) {
+    const y = topY - depth;
+
+    const newRadius =
+      VOLCANO.craterRadius -
+      (VOLCANO.craterRadius - 12) *
+      (depth / VOLCANO.craterDepth);
+
+    const oldRadius =
+      50 - (50 - 12) * (depth / 50);
+
+    const maxRadius = Math.ceil(oldRadius + 4);
+
+    for (let dx = -maxRadius; dx <= maxRadius; dx++) {
+      for (let dz = -maxRadius; dz <= maxRadius; dz++) {
+        const distance = Math.sqrt(dx * dx + dz * dz);
+
+        if (
+          distance < newRadius - 1 ||
+          distance > oldRadius + 4
+        ) {
+          continue;
+        }
+
+        try {
+          const block = dimension.getBlock({
+            x: VOLCANO.x + dx,
+            y,
+            z: VOLCANO.z + dz
+          });
+
+          if (block && airTypes.includes(block.typeId)) {
+            block.setType("minecraft:blackstone");
+          }
+        } catch (error) {
+          skipped++;
+        }
+
+        processed++;
+        if (processed % 200 === 0) yield;
+      }
+    }
+  }
+
+  // 분화구 바닥
+  const craterBottomY = topY - VOLCANO.craterDepth - 1;
+
+  for (let dx = -13; dx <= 13; dx++) {
+    for (let dz = -13; dz <= 13; dz++) {
+      if (dx * dx + dz * dz > 13 * 13) continue;
+
+      placeBlock(
+        VOLCANO.x + dx,
+        craterBottomY,
+        VOLCANO.z + dz,
+        "minecraft:blackstone"
+      );
+
+      processed++;
+      if (processed % 200 === 0) yield;
+    }
+  }
+
+  // ========================================
+  // 3. 분화구 용암 호수
+  // ========================================
+
+  console.warn("[VolcanoRepair] 용암 호수 생성 시작");
+
+  const lakeY = topY - 8;
+  const lakeRadius = 36;
+
+  // 용암 바로 아래에는 인공 바닥/발판을 만들지 않는다.
+  // 특수 강화 장치는 지하 전용 강화방 내부에 배치한다.
+
+  // 호수 용암
+  for (let dx = -lakeRadius; dx <= lakeRadius; dx++) {
+    for (let dz = -lakeRadius; dz <= lakeRadius; dz++) {
+      if (dx * dx + dz * dz > lakeRadius * lakeRadius) continue;
+
+      placeBlock(
+        VOLCANO.x + dx,
+        lakeY,
+        VOLCANO.z + dz,
+        "minecraft:lava"
+      );
+
+      processed++;
+      if (processed % 200 === 0) yield;
+    }
+  }
+
+  // ========================================
+  // 4. 6갈래 실제 용암 폭포
+  // ========================================
+
+  console.warn("[VolcanoRepair] 실제 용암 폭포 생성 시작");
+
+  // 화산 정상 외곽에 용암 원천 블록 6개 설치
+  // 이후 용암의 자연 유체 업데이트로 산비탈을 따라 흐르게 한다.
+  const lavaSourceY = topY - 1;
+  const lavaSourceRadius = VOLCANO.topRadius + 3;
+
+  for (let stream = 0; stream < 6; stream++) {
+    const angle = Math.PI * 2 * stream / 6;
+
+    const x = Math.floor(
+      VOLCANO.x + Math.cos(angle) * lavaSourceRadius
+    );
+
+    const z = Math.floor(
+      VOLCANO.z + Math.sin(angle) * lavaSourceRadius
+    );
+
+    try {
+      dimension.runCommand(
+        `setblock ${x} ${lavaSourceY} ${z} lava`
+      );
+
+      console.warn(
+        `[VolcanoRepair] 용암 원천 ${stream + 1}/6 생성: ${x}, ${lavaSourceY}, ${z}`
+      );
+    } catch (error) {
+      console.warn(
+        `[VolcanoRepair] 용암 원천 생성 실패: ${error}`
+      );
+    }
+
+    yield;
+  }
+
+  console.warn("[VolcanoRepair] 6갈래 용암 원천 설치 완료");
+
+  // ========================================
+  // 5. 혼합형 나선 등반로
+  // ========================================
+
+  console.warn("[VolcanoRepair] 등반로 생성 시작");
+
+  const pathSteps = 6000;
+  const pathTurns = 2.5;
+
+  for (let step = 0; step <= pathSteps; step++) {
+    const progress = step / pathSteps;
+
+    const y = Math.floor(
+      VOLCANO.baseY + 8 +
+      progress * (VOLCANO.height - 16)
+    );
+
+    const angle =
+      progress * Math.PI * 2 * pathTurns;
+
+    const radius =
+      getVolcanoRadius(y, angle) - 3.5;
+
+    const centerX =
+      VOLCANO.x + Math.cos(angle) * radius;
+
+    const centerZ =
+      VOLCANO.z + Math.sin(angle) * radius;
+
+    // 5블록 폭 등반로
+    for (let width = -3; width <= 3; width++) {
+      const x = Math.floor(
+        centerX - Math.sin(angle) * width
+      );
+
+      const z = Math.floor(
+        centerZ + Math.cos(angle) * width
+      );
+
+      // 바닥
+      placeBlock(
+        x,
+        y - 1,
+        z,
+        "minecraft:polished_basalt"
+      );
+
+      // 플레이어 이동 공간
+      placeBlock(x, y, z, "minecraft:air");
+      placeBlock(x, y + 1, z, "minecraft:air");
+    }
+
+    processed++;
+    if (processed % 200 === 0) yield;
+  }
+
+  console.warn("[VolcanoRepair] 화산 보수 완료");
+  console.warn(`[VolcanoRepair] 처리 블록: ${processed}`);
+  console.warn(`[VolcanoRepair] 접근 실패: ${skipped}`);
+
+  // 화산 내부 던전은 강화방과 분리된 독립 장소로 먼저 생성한다.
+  yield* generateVolcanoInteriorDungeon(dimension);
+  yield* generateVolcanoShrineAndForge(dimension);
+
+  // 청크 로더 반환
+  removeVolcanoChunks();
+}
+
+
+// ========================================
+// 분화구 공중 신전 + 지하 대장장이 전용 강화방
+// ========================================
+
