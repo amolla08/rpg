@@ -27,10 +27,10 @@ Node.js가 설치된 환경에서 저장소 루트에서 실행합니다.
 
 ```sh
 npm install
-npm run build
+npm run build:addon
 ``
 
-빌드 결과인 루트 `main.js`를 행동 팩이 실행합니다. 소스 조각을 수정한 뒤에는 반드시 빌드해야 합니다.
+위 명령은 먼저 기능별 소스 조각을 합쳐 `main.js`를 생성한 뒤, 설치용 파일을 `dist/` 폴더에 만듭니다. `직업 생존 RPG.mcpack`은 행동 팩 단독 설치 파일이고, `직업 생존 RPG.mcaddon`은 마인크래프트에서 바로 가져올 수 있는 통합 설치 파일입니다. `.mcaddon` 내부에는 `.mcpack`이 들어가며, `.mcpack` 내부 루트에는 `manifest.json`과 `main.js`만 포함됩니다. 소스 조각을 수정한 뒤에는 `npm run build:addon`을 다시 실행하세요.
 
 ## 실행 전 참고
 
