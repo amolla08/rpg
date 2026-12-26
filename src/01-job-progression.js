@@ -343,6 +343,7 @@ function setJob(player, newJob) {
     if (player.hasTag(tag)) player.removeTag(tag);
   }
   player.addTag(newJob);
+  if (typeof grantStartingTownMoney === "function") grantStartingTownMoney(player);
   const info = JOB_INFO[newJob];
   player.sendMessage(`§l[직업 선택 완료]§r ${info.color}${info.name}§r 직업을 선택했습니다! (${info.summary})`);
   notify(player, `${info.color}${info.name}§f 선택 완료!`);
