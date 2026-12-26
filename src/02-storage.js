@@ -146,9 +146,12 @@ function showTradeChannelMenu(player, channelKey) {
 
   const channel = STORAGE_CHANNELS[channelKey];
   const offer = loadTradeOffer(channelKey);
+  const isProcessing = offer && offer.status === "processing";
   const isOwner = offer && offer.ownerId === player.id;
 
-  const body = offer
+  const body = isProcessing
+    ? `${channel.desc}\\n\\n§e거래 처리 중입니다. 잠시 후 다시 확인하세요.`
+    : offer
     ? `${channel.desc}\n\n§f등록 물품: §e${formatTradeItemName(offer.typeId, offer.nameTag)}\n§f수량: §e${offer.amount}개\n§f등록자: §e${offer.ownerName || "알 수 없음"}\n\n${isOwner ? "§a내가 등록한 거래입니다." : "§7내용을 확인하고 수락할 수 있습니다."}`
     : `${channel.desc}\n\n§7현재 등록된 거래가 없습니다.`;
 
@@ -316,7 +319,7 @@ function showTradeDepositMenu(player, channelKey, page = 0) {
 
 function cancelTradeOffer(player, channelKey) {
   const offer = loadTradeOffer(channelKey);
-  if (!offer || offer.ownerId !== player.id) {
+  if (!offer || offer.status === "processing" || offer.ownerId !== player.id) {
     notify(player, "§c취소할 수 있는 본인 거래가 없습니다.");
     showTradeChannelMenu(player, channelKey);
     return;
