@@ -18,7 +18,8 @@ const sourceFiles = [
   "src/09-volcano-shrine-forge.js",
   "src/10-volcano-auto-door.js",
   "src/11-volcano-dungeon-and-repair.js",
-  "src/12-fatigue.js"
+  "src/12-fatigue.js",
+  "src/13-town.js"
 ];
 const output = sourceFiles
   .map((file) => fs.readFileSync(path.join(__dirname, file), "utf8"))
