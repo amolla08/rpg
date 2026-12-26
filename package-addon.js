@@ -7,8 +7,8 @@ const { execFileSync } = require("node:child_process");
 
 const root = __dirname;
 const dist = path.join(root, "dist");
-const packName = "職業 생존 RPG.mcpack";
-const addonName = "職업 생존 RPG.mcaddon";
+const packName = "직업 생존 RPG.mcpack";
+const addonName = "직업 생존 RPG.mcaddon";
 const packPath = path.join(dist, packName);
 const addonPath = path.join(dist, addonName);
 
