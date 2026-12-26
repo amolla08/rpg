@@ -764,9 +764,9 @@ function showTradeChannelMenu(player, channelKey) {
 
   if (!offer) {
     form.button("§a[거래 등록] 아이템 올리기");
-  } else if (isOwner) {
+  } else if (!isProcessing && isOwner) {
     form.button("§c[거래 취소] 아이템 돌려받기");
-  } else if (isCounterpart) {
+  } else if (!isProcessing && isCounterpart) {
     form.button("§b[거래 수락] 아이템 받기");
   }
 
