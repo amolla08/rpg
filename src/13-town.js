@@ -122,6 +122,58 @@ const TOWN_SHOPS = {
   }
 };
 
+
+const TOWN_MARKET_KEY = "rpg_town_market_v1";
+function loadTownMarket() {
+  try {
+    const raw = world.getDynamicProperty(TOWN_MARKET_KEY);
+    return typeof raw === "string" && raw ? JSON.parse(raw) : { items: {}, lastRestock: 0 };
+  } catch { return { items: {}, lastRestock: 0 }; }
+}
+function saveTownMarket(data) {
+  try { world.setDynamicProperty(TOWN_MARKET_KEY, JSON.stringify(data)); } catch {}
+}
+function getTownMarketItem(shopId, typeId) {
+  const market = loadTownMarket();
+  const key = shopId + ":" + typeId;
+  if (!market.items[key]) market.items[key] = { stock: 32, demand: 0 };
+  return market.items[key];
+}
+function getTownItemPrice(shopId, typeId, basePrice) {
+  const item = getTownMarketItem(shopId, typeId);
+  const multiplier = Math.max(0.75, Math.min(1.5, 1 + item.demand / 100));
+  return Math.max(1, Math.round(basePrice * multiplier));
+}
+function recordTownTrade(shopId, typeId, amount, mode) {
+  const market = loadTownMarket();
+  const key = shopId + ":" + typeId;
+  if (!market.items[key]) market.items[key] = { stock: 32, demand: 0 };
+  const item = market.items[key];
+  if (mode === "buy") {
+    item.stock = Math.max(0, item.stock - amount);
+    item.demand = Math.min(50, item.demand + amount * 2);
+  } else {
+    item.stock = Math.min(64, item.stock + amount);
+    item.demand = Math.max(-25, item.demand - amount);
+  }
+  market.items[key] = item;
+  saveTownMarket(market);
+}
+system.runInterval(() => {
+  const market = loadTownMarket();
+  const now = Date.now();
+  if (!market.lastRestock) market.lastRestock = now;
+  if (now - market.lastRestock < 30 * 60 * 1000) return;
+  for (const key of Object.keys(market.items || {})) {
+    const item = market.items[key];
+    item.stock = Math.min(64, (Number(item.stock) || 0) + 32);
+    item.demand = Math.trunc((Number(item.demand) || 0) * 0.5);
+  }
+  market.lastRestock = now;
+  saveTownMarket(market);
+  console.warn("[TownMarket] 상점 재고 보충 및 가격 안정화 완료");
+}, 1200);
+
 function loadTownMoney() {
   try {
     const raw = world.getDynamicProperty(TOWN_MONEY_KEY);
@@ -416,15 +468,17 @@ function removeItemsFromInventory(inventory, typeId, amount) {
   return remaining === 0;
 }
 function showTownTradeQuantity(player, shopId, mode, itemData) {
-  const [typeId, name, price] = itemData;
+  const [typeId, name, basePrice] = itemData;
   const inventory = player.getComponent("minecraft:inventory")?.container;
   if (!inventory) return;
-  const count = mode === "buy" ? 64 : getItemCount(inventory, typeId);
+  const marketItem = getTownMarketItem(shopId, typeId);
+  const count = mode === "buy" ? marketItem.stock : getItemCount(inventory, typeId);
+  const price = getTownItemPrice(shopId, typeId, basePrice);
   const form = new ActionFormData()
-    .title(`${TOWN_SHOPS[shopId].title} · ${name}`)
+    .title(TOWN_SHOPS[shopId].title + " · " + name)
     .body(mode === "buy"
-      ? `가격: §e${price}G§r / 1개\n보유 자금: §6${getTownMoney(player)}G`
-      : `매입가: §e${price}G§r / 1개\n보유 수량: §f${count}개`);
+      ? "가격: §e" + price + "G§r / 1개\n재고: §f" + count + "개\n보유 자금: §6" + getTownMoney(player) + "G"
+      : "매입가: §e" + price + "G§r / 1개\n보유 수량: §f" + count + "개");
   form.button("1개");
   form.button("5개");
   form.button("10개");
@@ -438,6 +492,10 @@ function showTownTradeQuantity(player, shopId, mode, itemData) {
     if (amount < 1) return;
     const total = price * amount;
     if (mode === "buy") {
+      if (marketItem.stock < amount) {
+        player.sendMessage("§c상점 재고가 부족합니다.");
+        return;
+      }
       if (getTownMoney(player) < total) {
         player.sendMessage("§c자금이 부족합니다.");
         return;
@@ -448,7 +506,8 @@ function showTownTradeQuantity(player, shopId, mode, itemData) {
         return;
       }
       changeTownMoney(player, -total);
-      player.sendMessage(`§a구매 완료: ${name} x${amount} · -${total}G`);
+      recordTownTrade(shopId, typeId, amount, "buy");
+      player.sendMessage("§a구매 완료: " + name + " x" + amount + " · -" + total + "G");
     } else {
       if (count < amount) {
         player.sendMessage("§c판매할 아이템 수량이 부족합니다.");
@@ -456,7 +515,8 @@ function showTownTradeQuantity(player, shopId, mode, itemData) {
       }
       if (!removeItemsFromInventory(inventory, typeId, amount)) return;
       changeTownMoney(player, total);
-      player.sendMessage(`§a판매 완료: ${name} x${amount} · +${total}G`);
+      recordTownTrade(shopId, typeId, amount, "sell");
+      player.sendMessage("§a판매 완료: " + name + " x" + amount + " · +" + total + "G");
     }
   });
 }
@@ -494,7 +554,9 @@ function showTownShopMenu(player, shopId, mode = "main") {
   const form = new ActionFormData().title(`§6${shop.title} · ${mode === "buy" ? "구매" : "판매"}`)
     .body(mode === "buy" ? "구매할 품목을 선택하세요." : "판매할 품목을 선택하세요.");
   for (const [id, name, price] of items) {
-    form.button(`${name}\n§e${price}G / 개`);
+    const shownPrice = getTownItemPrice(shopId, id, price);
+    const stockText = mode === "buy" ? " · 재고 " + getTownMarketItem(shopId, id).stock : "";
+    form.button(`${name}\n§e${shownPrice}G / 개${stockText}`);
   }
   form.button("§7뒤로");
   form.show(player).then(r => {
