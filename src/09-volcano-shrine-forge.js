@@ -70,37 +70,6 @@ function isInsideBlacksmithForge(location) {
   );
 }
 
-// 용암 통로 최하단의 장치를 대장장이 Lv.25 이상만 활성화할 수 있다.
-// 이벤트는 생성기 안이 아닌 최상위에서 한 번만 구독한다.
-const BLACKSMITH_FORGE_ENTRY = {
-  x: BLACKSMITH_FORGE.x + 6,
-  y: BLACKSMITH_FORGE.floorY + BLACKSMITH_FORGE.interiorHeight + 2,
-  z: BLACKSMITH_FORGE.z
-};
-
-world.afterEvents.playerInteractWithBlock.subscribe((event) => {
-  const player = event.player;
-  const block = event.block;
-  if (!block || block.typeId !== "minecraft:lodestone") return;
-  if (block.location.x !== BLACKSMITH_FORGE_ENTRY.x ||
-      block.location.y !== BLACKSMITH_FORGE_ENTRY.y ||
-      block.location.z !== BLACKSMITH_FORGE_ENTRY.z) return;
-
-  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
-    try { player.onScreenDisplay.setActionBar("§7아무 일도 일어나지 않았다."); } catch {}
-    return;
-  }
-
-  try {
-    player.teleport(
-      { x: BLACKSMITH_FORGE.x + 6.5, y: BLACKSMITH_FORGE.floorY + 1, z: BLACKSMITH_FORGE.z + 6.5 },
-      { dimension: world.getDimension("overworld") }
-    );
-  } catch (error) {
-    console.warn(`[BlacksmithForge] 입장 이동 실패: ${error}`);
-  }
-});
-
 function* generateVolcanoShrineAndForge(dimension) {
   let count = 0;
   const put = (x, y, z, type) => {
@@ -408,85 +377,99 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
   }
   
   // ========================================
-  // 9. 용암 통로 측면 밀폐형 자석석 제어실
+  // 9. 수평 자석석방 + 자동문 통로 + 독립 용암 차단 구조
+  // 기존 강화방(BLACKSMITH_FORGE)의 위치와 크기는 변경하지 않는다.
   // ========================================
 
-  const controlX = 713;
-  const controlZ = 700;
+  const accessFloorY = BLACKSMITH_FORGE.floorY;
+  const accessCeilingY = accessFloorY + BLACKSMITH_FORGE.interiorHeight + 1;
+  const magnet = VOLCANO_FORGE_AREA.lodestoneRoom;
 
-  // 7-1. 제어실 외벽과 내부 공간
-  // 5x5 구조, 내부 3x3
-  for (let y = shaftBottom + 1; y <= shaftBottom + 3; y++) {
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dz = -2; dz <= 2; dz++) {
-        const wall =
-          Math.abs(dx) === 2 ||
-          Math.abs(dz) === 2;
+  // 이전 버전에서 잘못 생성된 상부 제어실을 제거한다.
+  for (let y = shaftBottom; y <= shaftBottom + 4; y++) {
+    for (let x = 711; x <= 715; x++) {
+      for (let z = 698; z <= 702; z++) put(x, y, z, "minecraft:air");
+    }
+  }
 
-        put(
-          controlX + dx,
-          y,
-          controlZ + dz,
-          wall
-            ? "minecraft:bedrock"
-            : "minecraft:air"
-        );
+  // 자석석방: 기존 강화방과 같은 바닥 Y에 수평 배치한다.
+  for (let x = magnet.minX; x <= magnet.maxX; x++) {
+    for (let z = magnet.minZ; z <= magnet.maxZ; z++) {
+      put(x, accessFloorY, z, "minecraft:polished_blackstone_bricks");
+      put(x, accessCeilingY, z, "minecraft:polished_blackstone_bricks");
+      for (let y = accessFloorY + 1; y < accessCeilingY; y++) {
+        const wall = x === magnet.minX || x === magnet.maxX ||
+          z === magnet.minZ || z === magnet.maxZ;
+        const doorway = (x === magnet.minX || x === magnet.maxX) &&
+          y <= accessFloorY + 4 && z >= 699 && z <= 701;
+        put(x, y, z, doorway ? "minecraft:air" :
+          wall ? "minecraft:polished_blackstone_bricks" : "minecraft:air");
+      }
+      if (count % 200 === 0) yield;
+    }
+  }
 
+  // 자석석방에서 자동문까지 한 방향으로 곧게 이어지는 통로.
+  for (let x = 718; x <= 722; x++) {
+    for (let z = 698; z <= 702; z++) {
+      put(x, accessFloorY, z, "minecraft:polished_blackstone_bricks");
+      put(x, accessCeilingY, z, "minecraft:polished_blackstone_bricks");
+      for (let y = accessFloorY + 1; y < accessCeilingY; y++) {
+        const sideWall = z === 698 || z === 702;
+        const passage = z >= 699 && z <= 701 && y <= accessFloorY + 4;
+        put(x, y, z, passage ? "minecraft:air" :
+          sideWall ? "minecraft:polished_blackstone_bricks" : "minecraft:air");
+      }
+    }
+    if (count % 200 === 0) yield;
+  }
+
+  // 자동문 주변 방의 바닥·천장·측면을 닫아 통로를 한정한다.
+  for (let x = 719; x <= 727; x++) {
+    for (let z = 696; z <= 705; z++) {
+      put(x, accessFloorY, z, "minecraft:polished_blackstone_bricks");
+      put(x, accessCeilingY, z, "minecraft:polished_blackstone_bricks");
+      for (let y = accessFloorY + 1; y < accessCeilingY; y++) {
+        const side = z === 696 || z === 705;
+        const doorOpening = x === VOLCANO_AUTO_DOOR.x &&
+          z >= 699 && z <= 702 && y <= accessFloorY + 4;
+        put(x, y, z, doorOpening ? "minecraft:air" :
+          side ? "minecraft:polished_blackstone_bricks" : "minecraft:air");
+      }
+    }
+    if (count % 200 === 0) yield;
+  }
+
+  // 자석석은 방 안에 설치한다. Lv.25 이상 대장장이가 작동시키면
+  // 자동문 시스템을 활성화하고 기존 강화방으로 텔레포트한다.
+  put(713, accessFloorY + 1, 700, "minecraft:lodestone");
+  for (const [dx, dy, dz] of [
+    [1,0,0],[1,1,0],[1,2,0],[0,1,1],[0,2,1]
+  ]) put(713 + dx, accessFloorY + 1 + dy, 700 + dz, "minecraft:air");
+
+  // 자동문 위쪽의 수직 용암 통로. 바닥·벽·천장을 기반암으로 밀폐해
+  // 용암이 문이나 수평 통로로 절대 흘러내리지 않게 한다.
+  const lavaShaftX = VOLCANO_AUTO_DOOR.x;
+  const lavaShaftZ = VOLCANO_AUTO_DOOR.z;
+  const lavaShaftBottom = accessFloorY + 5;
+  const lavaShaftTop = Math.min(shrineY - 5, 232);
+
+  for (let x = lavaShaftX - 2; x <= lavaShaftX + 2; x++) {
+    for (let z = lavaShaftZ - 2; z <= lavaShaftZ + 2; z++) {
+      put(x, lavaShaftBottom - 1, z, "minecraft:bedrock");
+      put(x, lavaShaftTop + 1, z, "minecraft:bedrock");
+      for (let y = lavaShaftBottom; y <= lavaShaftTop; y++) {
+        const wall = Math.abs(x - lavaShaftX) === 2 ||
+          Math.abs(z - lavaShaftZ) === 2;
+        put(x, y, z, wall ? "minecraft:bedrock" : "minecraft:lava");
         if (count % 200 === 0) yield;
       }
     }
   }
 
-  // 7-2. 제어실 바닥과 천장
-  for (let dx = -2; dx <= 2; dx++) {
-    for (let dz = -2; dz <= 2; dz++) {
-      put(
-        controlX + dx,
-        shaftBottom,
-        controlZ + dz,
-        "minecraft:polished_blackstone_bricks"
-      );
-
-      put(
-        controlX + dx,
-        shaftBottom + 4,
-        controlZ + dz,
-        "minecraft:bedrock"
-      );
-    }
-  }
-
-  // 7-4. 제어실 내부 발판
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dz = -1; dz <= 1; dz++) {
-      if (dx === 0 && dz === 1) continue;
-
-      put(
-        controlX + dx,
-        shaftBottom,
-        controlZ + dz,
-        "minecraft:polished_blackstone_bricks"
-      );
-    }
-  }
-
-  // 7-5. 자석석 설치
-  put(
-    controlX,
-    shaftBottom + 1,
-    controlZ,
-    "minecraft:lodestone"
-  );
-
-  // 자석석 앞의 상호작용 공간 확보
-  put(controlX + 1, shaftBottom + 1, controlZ, "minecraft:air");
-  put(controlX + 1, shaftBottom + 2, controlZ, "minecraft:air");
-  put(controlX + 1, shaftBottom + 3, controlZ, "minecraft:air");
-
-  console.warn("[BlacksmithForge] 측면 밀폐형 자석석 제어실 생성 완료");
-  // 자동문 생성
+  console.warn("[BlacksmithForge] 수평 자석석방·자동문 통로·밀폐 용암 통로 생성 완료");
+  // 자동문 생성 및 감지 시작
   generateVolcanoAutoDoor(dimension);
-  // 자동문 접근 및 통과 감지 시작
   startVolcanoAutoDoorController(dimension);
   console.warn("[VolcanoStructure] 공중 신전 및 전용 강화방 생성 완료");
 
