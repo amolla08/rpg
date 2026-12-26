@@ -46,6 +46,18 @@ function saveFatigueData() {
   }
 }
 
+function reducePlayerFatigue(player, amount, reason = "회복 아이템") {
+  if (!player || player.typeId !== "minecraft:player" || amount <= 0) return 0;
+  const state = getFatigueState(player);
+  const before = state.value;
+  state.value = Math.max(0, state.value - amount);
+  state.restTicks = 0;
+  if (state.value < FATIGUE_MAX) state.exhaustionTicks = 0;
+  const recovered = before - state.value;
+  if (recovered > 0) saveFatigueData();
+  return recovered;
+}
+
 function getFatigueState(player) {
   loadFatigueData();
   let state = FATIGUE_STATE.get(player.id);
@@ -121,6 +133,21 @@ system.runInterval(() => {
     } catch {}
   }
 }, 20);
+
+// 잡화상 에너지 드링크: 사용 시 피로도 5 회복
+world.afterEvents.itemUse.subscribe((event) => {
+  const player = event.source;
+  const item = event.itemStack;
+  if (player?.typeId !== "minecraft:player") return;
+  if (item?.typeId !== "minecraft:honey_bottle" || item.nameTag !== "§b에너지 드링크") return;
+
+  const recovered = reducePlayerFatigue(player, 5, "에너지 드링크");
+  if (recovered > 0) {
+    player.sendMessage(`§b[에너지 드링크] §f피로도가 ${recovered} 회복되었습니다. (현재 ${Math.round(getFatigueState(player).value)}/${FATIGUE_MAX})`);
+  } else {
+    player.sendMessage("§7[에너지 드링크] 피로도가 이미 0입니다.");
+  }
+});
 
 // 피로도 효과, 휴식 회복, 탈진 피해
 system.runInterval(() => {
