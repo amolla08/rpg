@@ -24,4 +24,4 @@ const output = sourceFiles
   .join("");
 
 fs.writeFileSync(path.join(__dirname, "main.js"), output, "utf8");
-console.log(`Built main.js from ${sourceFiles.length} feature files (${output.split("\\n").length} lines).`);
+console.log(`Built main.js from ${sourceFiles.length} feature files (${output.split("\n").length} lines).`);
