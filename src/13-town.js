@@ -196,12 +196,13 @@ function townFill(dimension, x1, y1, z1, x2, y2, z2, typeId) {
   }
 }
 function buildTownRoad(dimension, x1, z1, x2, z2, width = 5) {
-  const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
-  const minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
+  const half = Math.floor(width / 2);
+  const minX = x1 === x2 ? x1 - half : Math.min(x1, x2);
+  const maxX = x1 === x2 ? x1 + half : Math.max(x1, x2);
+  const minZ = z1 === z2 ? z1 - half : Math.min(z1, z2);
+  const maxZ = z1 === z2 ? z1 + half : Math.max(z1, z2);
   for (let x = minX; x <= maxX; x++) {
     for (let z = minZ; z <= maxZ; z++) {
-      if (x1 === x2 && Math.abs(z - z1) % width !== 0) continue;
-      if (z1 === z2 && Math.abs(x - x1) % width !== 0) continue;
       townSetBlock(dimension, x, TOWN_BASE_Y, z, "minecraft:stone_bricks");
       townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:air");
     }
