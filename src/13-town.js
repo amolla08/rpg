@@ -405,10 +405,10 @@ function applyTownMedievalStyleUpgrade(dimension) {
   if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 2) return;
   // 기존 건물의 위치와 기능은 유지하고, 정면 창문·벽등·목재 장식만 덧붙인다.
   const fronts = [
-    [0, -39, 0, 8], [0, 54, 0, 6],
-    [38, -22, 5, 5], [58, -22, 5, 5],
-    [38, 34, 5, 5], [58, 34, 5, 5],
-    [-58, -26, 7, 7], [64, 58, 5, 5], [-68, 81, 5, 5]
+    [0, -40, 0, 8], [0, 54, 0, 6],
+    [38, -23, 5, 5], [58, -23, 5, 5],
+    [38, 33, 5, 5], [58, 33, 5, 5],
+    [-58, -27, 7, 7], [64, 57, 5, 5], [-68, 80, 5, 5]
   ];
   for (const [cx, z, halfWidth, height] of fronts) {
     const y = TOWN_BASE_Y + Math.max(3, Math.floor(height / 2));
@@ -482,7 +482,7 @@ function startTownGeneration() {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
       const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
       if (typeof savedY === "number") TOWN_BASE_Y = savedY;
-      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) < 2) {
+      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 2) {
         const dimension = world.getDimension("overworld");
         system.runTimeout(() => {
           try { applyTownMedievalStyleUpgrade(dimension); }
@@ -500,6 +500,7 @@ function startTownGeneration() {
         TOWN_BASE_Y = findTownSurfaceY(dimension);
         world.setDynamicProperty(TOWN_BASE_Y_KEY, TOWN_BASE_Y);
         buildTownGenerator();
+        applyTownMedievalStyleUpgrade(dimension);
       } catch (error) {
         TOWN_GENERATION_RUNNING = false;
         console.warn(`[Town] 마을 생성 실패: ${error}`);
