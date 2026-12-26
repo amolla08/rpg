@@ -55,8 +55,8 @@ const TOWN_SHOPS = {
       ["minecraft:wheat_seeds", "밀 씨앗", 5],
       ["minecraft:beetroot_seeds", "비트 씨앗", 7],
       ["minecraft:melon_seeds", "수박 씨앗", 12],
-      ["minecraft:pumpkin_seeds", "호박 씨앗", 12],
-          ],
+      ["minecraft:pumpkin_seeds", "호박 씨앗", 12]
+    ],
     buys: [
       ["minecraft:wheat", "밀", 5],
       ["minecraft:carrot", "당근", 5],
