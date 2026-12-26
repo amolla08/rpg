@@ -4783,7 +4783,7 @@ function showExplorerMap(player, creatorId) {
     let line = "";
     for (let dx = -16; dx <= 16; dx++) {
       const key = `${centerX + dx},${centerZ + dz}`;
-      line += cells.has(key) ? "§a■" : "§8·";
+      line += cells.has(key) ? "§a■" : "§0·";
     }
     rows.push(line);
   }
@@ -4847,7 +4847,7 @@ system.runInterval(() => {
     }
   }
   if (changed) saveExplorerMapData(data);
-}, 200);
+}, 20);
 
 world.beforeEvents.playerPlaceBlock.subscribe((event) => {
   if (!isTownFarmLocation(event.block.location)) return;
