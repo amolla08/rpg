@@ -115,8 +115,9 @@ system.runInterval(() => {
       const dz = pos.z - previous.z;
       const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-      // 1초 동안 4블록 넘게 이동한 경우 달리기로 판정
-      if (distance >= 4) addPlayerFatigue(player, 0.5, "달리기");
+      // 실제 전력 질주에 가까운 이동만 피로도로 계산한다.
+      // 기존 0.5/초에서 0.1/초로 낮춰 장거리 이동 부담을 완화한다.
+      if (distance >= 4) addPlayerFatigue(player, 0.1, "달리기");
     } catch {}
   }
 }, 20);
