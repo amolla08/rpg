@@ -451,7 +451,7 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
   // 용암이 문이나 수평 통로로 절대 흘러내리지 않게 한다.
   const lavaShaftX = VOLCANO_AUTO_DOOR.x;
   const lavaShaftZ = VOLCANO_AUTO_DOOR.z;
-  const lavaShaftBottom = accessFloorY + 5;
+  const lavaShaftBottom = accessFloorY + 6;
   const lavaShaftTop = Math.min(shrineY - 5, 232);
 
   for (let x = lavaShaftX - 2; x <= lavaShaftX + 2; x++) {
