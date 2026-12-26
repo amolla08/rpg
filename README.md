@@ -18,6 +18,7 @@ Minecraft Bedrock용 직업 생존 RPG 행동 팩입니다.
 - `src/09-volcano-shrine-forge.js`: 화산 신전 및 대장장이 강화방
 - `src/10-volcano-auto-door.js`: 자동문 및 통과 제어
 - `src/11-volcano-dungeon-and-repair.js`: 화산 던전 및 보수·청크 관리
+- `src/12-fatigue.js`: 피로도·휴식 회복·탈진 시스템
 
 ## 빌드
 
