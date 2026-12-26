@@ -107,31 +107,32 @@ verifyMcpack(behaviorPackPath, [
 ]);
 verifyMcpack(resourcePackPath, ["manifest.json", "blocks.json", "textures/terrain_texture.json", "textures/item_texture.json"]);
 
-// A .mcaddon is a ZIP containing the pack directories themselves,
-// not nested .mcpack archive files.
+// A .mcaddon is a ZIP containing the two .mcpack archives.
 const addon = new AdmZip();
-function copyPackIntoAddon(packPath, folderName) {
-  const packZip = new AdmZip(packPath);
-  for (const entry of packZip.getEntries()) {
-    if (entry.isDirectory) continue;
-    addon.addFile(folderName + "/" + entry.entryName, entry.getData());
-  }
-}
-copyPackIntoAddon(behaviorPackPath, "직업 생존 RPG");
-copyPackIntoAddon(resourcePackPath, "Volcano RPG - 광석 텍스처");
+addon.addLocalFile(behaviorPackPath);
+addon.addLocalFile(resourcePackPath);
 addon.writeZip(addonPath);
 
+// Verify the add-on contains both complete .mcpack archives, then verify
+// the behavior pack archive itself has main.js at its root.
 const addonCheck = new AdmZip(addonPath);
-const addonEntries = new Set(addonCheck.getEntries().map((entry) => entry.entryName));
-for (const required of [
-  "직업 생존 RPG/manifest.json",
-  "직업 생존 RPG/main.js",
-  "Volcano RPG - 광석 텍스처/manifest.json",
-  "Volcano RPG - 광석 텍스처/blocks.json"
-]) {
+const addonEntries = new Set(addonCheck.getEntries().map((entry) => entry.entryName.replace(/\\/g, "/")));
+for (const required of [behaviorPackName, resourcePackName]) {
   if (!addonEntries.has(required)) {
     throw new Error(".mcaddon 내부에 " + required + " 파일이 없습니다.");
   }
+}
+const behaviorPackCheck = new AdmZip(addonCheck.getEntry(behaviorPackName).getData());
+const behaviorEntries = new Set(behaviorPackCheck.getEntries().map((entry) => entry.entryName.replace(/\\/g, "/")));
+for (const required of ["manifest.json", "main.js"]) {
+  if (!behaviorEntries.has(required)) {
+    throw new Error(behaviorPackName + " 내부에 루트 " + required + " 파일이 없습니다.");
+  }
+}
+const packagedManifest = parseJson(behaviorPackCheck.getEntry("manifest.json").getData(), "패키징된 행동팩 manifest.json");
+const scriptModule = (packagedManifest.modules || []).find((module) => module.type === "script");
+if (!scriptModule || scriptModule.entry !== "main.js") {
+  throw new Error("행동팩 manifest.json의 스크립트 진입점이 main.js와 일치하지 않습니다.");
 }
 
 console.log("설치 파일 생성 및 내부 구조 검사 완료:");
