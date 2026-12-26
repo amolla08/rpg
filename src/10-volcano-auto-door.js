@@ -1,7 +1,11 @@
+// ========================================
+// 화산 자동문 생성 및 출입 제어
+// ========================================
+
 function generateVolcanoAutoDoor(dimension) {
   const door = VOLCANO_AUTO_DOOR;
 
-  // 좌우 문틀
+  // 문틀은 기존 위치와 방향을 유지한다.
   for (let y = 0; y < door.height + 2; y++) {
     for (const z of [696, 705]) {
       dimension.getBlock({
@@ -13,54 +17,96 @@ function generateVolcanoAutoDoor(dimension) {
   }
 
   setVolcanoDoorState(dimension, false);
-
-  console.warn("[VolcanoDoor] 좌우 슬라이딩 자동문 생성 완료");
+  console.warn("[VolcanoDoor] 자동문 생성 완료");
 }
 
 // ========================================
-// 대장장이 Lv.25 전용 자동문 활성화
+// 자석석 활성화: 대장장이 Lv.25 이상만 가능
+// 활성화한 플레이어를 기존 강화방으로 텔레포트한다.
 // ========================================
 
 world.afterEvents.playerInteractWithBlock.subscribe((event) => {
-  const { player, block } = event;
+  const player = event.player;
+  const block = event.block;
+  if (!player || !block || block.typeId !== "minecraft:lodestone") return;
 
-  // 자석석 제어실의 자석석인지 확인
   if (
     block.location.x !== 713 ||
-    block.location.y !== 218 ||
+    block.location.y !== BLACKSMITH_FORGE.floorY + 1 ||
     block.location.z !== 700
-  ) {
+  ) return;
+
+  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
+    player.sendMessage("§c대장장이 Lv.25 이상만 자석석을 작동시킬 수 있습니다.");
     return;
   }
 
-  // 이미 활성화된 경우
-  if (VOLCANO_AUTO_DOOR.activated) {
-    return;
-  }
-
-  // 대장장이 직업 확인
-  if (getJob(player) !== "smith") {
-    player.sendMessage("§c대장장이만 자석석을 활성화할 수 있습니다.");
-    return;
-  }
-
-  // 대장장이 레벨 확인
-  if (getJobLevel(player, "smith") < 25) {
-    player.sendMessage("§c대장장이 Lv.25 이상부터 활성화할 수 있습니다.");
-    return;
-  }
-
-  // 자동문 활성화
   VOLCANO_AUTO_DOOR.activated = true;
 
-  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다.");
-  player.sendMessage("§7자동문 출입 시스템이 작동합니다.");
-
-  console.warn("[VolcanoDoor] 대장장이 Lv.25 이상 플레이어가 활성화함");
+  try {
+    player.teleport(
+      {
+        x: BLACKSMITH_FORGE.x + 6.5,
+        y: BLACKSMITH_FORGE.floorY + 1,
+        z: BLACKSMITH_FORGE.z + 6.5
+      },
+      { dimension: world.getDimension("overworld") }
+    );
+    player.sendMessage("§6[화산 신전] §a자석석이 작동했습니다. 강화방으로 이동합니다.");
+    console.warn(`[VolcanoDoor] ${player.name} 님이 자석석을 작동하고 강화방으로 이동함`);
+  } catch (error) {
+    player.sendMessage("§c강화방 이동에 실패했습니다. 잠시 후 다시 시도하세요.");
+    console.warn(`[VolcanoDoor] 강화방 텔레포트 실패: ${error}`);
+  }
 });
 
 // ========================================
-// 화산 자동문 접근 및 통과 감지
+// 대장장이 전용 강화대 재료 제한
+// 특수 광물/결정만 손에 든 상태에서 강화대를 사용할 수 있다.
+// ========================================
+
+const BLACKSMITH_SPECIAL_MATERIALS = new Set([
+  "rpg:magic_crystal",
+  "rpg:ancient_metal",
+  "rpg:sunstone",
+  "rpg:abyss_crystal",
+  "rpg:flame_stone",
+  "rpg:demon_metal",
+  "rpg:strong_soul_stone",
+  "rpg:geothermal_crystal",
+  "rpg:ash_crystal"
+]);
+
+world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
+  const block = event.block;
+  const player = event.player;
+  if (!block || !player || block.typeId !== "minecraft:smithing_table") return;
+
+  const p = block.location;
+  if (
+    p.x !== BLACKSMITH_FORGE.x ||
+    p.y !== BLACKSMITH_FORGE.floorY + 2 ||
+    p.z !== BLACKSMITH_FORGE.z
+  ) return;
+
+  if (getJob(player) !== "smith" || !isInsideBlacksmithForge(player.location)) {
+    event.cancel = true;
+    player.sendMessage("§c이 강화 작업대는 대장장이 전용입니다.");
+    return;
+  }
+
+  const inventory = player.getComponent("minecraft:inventory")?.container;
+  const held = inventory?.getItem(player.selectedSlotIndex);
+  if (!held || !BLACKSMITH_SPECIAL_MATERIALS.has(held.typeId)) {
+    event.cancel = true;
+    player.sendMessage("§c특수 강화 재료를 손에 들어야 강화 작업대를 사용할 수 있습니다.");
+  }
+});
+
+// ========================================
+// 자동문 접근 감지
+// 문과 같은 높이(Y좌표 기준 1.5블록 이내)에서
+// 문 정면 1.5블록 안으로 접근하면 열고, 통과해 멀어지면 닫는다.
 // ========================================
 
 let volcanoDoorControllerStarted = false;
@@ -70,90 +116,49 @@ function startVolcanoAutoDoorController(dimension) {
   volcanoDoorControllerStarted = true;
 
   const door = VOLCANO_AUTO_DOOR;
-  const passingPlayers = new Map();
 
   system.runInterval(() => {
-    // 활성화되지 않았다면 문은 닫힌 상태 유지
     if (!door.activated) {
-      passingPlayers.clear();
-
-      if (door.open) {
-        setVolcanoDoorState(dimension, false);
-      }
+      if (door.open) setVolcanoDoorState(dimension, false);
       return;
     }
 
-    const players = world.getAllPlayers().filter(
-      player => player.dimension.id === dimension.id
-    );
+    const playersNearDoor = world.getAllPlayers().some((player) => {
+      if (player.dimension.id !== dimension.id) return false;
 
-    const presentIds = new Set(players.map(player => player.id));
+      const pos = player.location;
+      const verticalDistance = Math.abs(pos.y - door.y);
+      const distanceToDoorPlane = Math.abs(pos.x - door.x);
+      const distanceAcrossDoor = Math.abs(pos.z - door.z);
 
-    // 접속 종료한 플레이어 기록 제거
-    for (const id of passingPlayers.keys()) {
-      if (!presentIds.has(id)) {
-        passingPlayers.delete(id);
-      }
-    }
+      // Y좌표 차이가 1.5블록 이내여야 하며,
+      // 문 정면과 좌우 폭에서도 1.5블록 안에 있어야 한다.
+      return verticalDistance <= 1.5 &&
+        distanceToDoorPlane <= 1.5 &&
+        distanceAcrossDoor <= 1.5;
+    });
 
-    for (const player of players) {
-     const x = player.location.x;
-        const y = player.location.y;
-        const z = player.location.z;
-
-        // 문 통로의 3차원 접근 범위 확인
-        if (
-          Math.abs(z - door.z) > 3.5 ||
-          Math.abs(y - (door.y + door.height / 2)) > 1.5
-        ) {
-          continue;
-        }
-
-        const distanceX = x - door.x;
-
-      // 문에 접근하면 통과 방향 기록
-      if (
-        !passingPlayers.has(player.id) &&
-        Math.abs(distanceX) <= 3
-      ) {
-        passingPlayers.set(
-          player.id,
-          distanceX >= 0 ? 1 : -1
-        );
-
-        if (!door.open) {
-          setVolcanoDoorState(dimension, true);
-        }
-      }
-
-      // 반대편으로 통과했는지 확인
-      const direction = passingPlayers.get(player.id);
-
-      if (direction === 1 && distanceX <= -2.5) {
-        passingPlayers.delete(player.id);
-      }
-
-      if (direction === -1 && distanceX >= 2.5) {
-        passingPlayers.delete(player.id);
-      }
-    }
-
-    // 모든 플레이어가 통과하면 문 닫기
-    if (passingPlayers.size === 0 && door.open) {
+    if (playersNearDoor && !door.open) {
+      setVolcanoDoorState(dimension, true);
+    } else if (!playersNearDoor && door.open) {
+      // 플레이어가 문에서 벗어나 통과하면 즉시 닫는다.
       setVolcanoDoorState(dimension, false);
     }
-
   }, 1);
 
-  console.warn("[VolcanoDoor] 자동문 감지 시스템 시작");
+  console.warn("[VolcanoDoor] Y좌표 기준 1.5블록 접근/통과 감지 시작");
 }
+
+// ========================================
+// 자동문 열기/닫기
+// ========================================
 
 function setVolcanoDoorState(dimension, open) {
   const door = VOLCANO_AUTO_DOOR;
 
   for (let y = 0; y < door.height; y++) {
-    // 기존 문짝 위치 비우기
-    for (let z = 699; z <= 702; z++) {
+    // 기존 문짝 위치를 비운다.
+    for (let z = 697; z <= 704; z++) {
       dimension.getBlock({
         x: door.x,
         y: door.y + y,
@@ -162,32 +167,16 @@ function setVolcanoDoorState(dimension, open) {
     }
 
     if (open) {
-      // 왼쪽 문짝은 왼쪽으로, 오른쪽 문짝은 오른쪽으로 이동
-      dimension.getBlock({
-        x: door.x,
-        y: door.y + y,
-        z: 697
-      })?.setType(door.closedBlock);
-
-      dimension.getBlock({
-        x: door.x,
-        y: door.y + y,
-        z: 698
-      })?.setType(door.closedBlock);
-
-      dimension.getBlock({
-        x: door.x,
-        y: door.y + y,
-        z: 703
-      })?.setType(door.closedBlock);
-
-      dimension.getBlock({
-        x: door.x,
-        y: door.y + y,
-        z: 704
-      })?.setType(door.closedBlock);
+      // 문짝은 통로 바깥쪽으로 이동한다.
+      for (const z of [697, 698, 703, 704]) {
+        dimension.getBlock({
+          x: door.x,
+          y: door.y + y,
+          z
+        })?.setType(door.closedBlock);
+      }
     } else {
-      // 닫힐 때 중앙으로 복귀
+      // 닫히면 중앙 통로를 다시 막는다.
       for (let z = 699; z <= 702; z++) {
         dimension.getBlock({
           x: door.x,
@@ -199,9 +188,9 @@ function setVolcanoDoorState(dimension, open) {
   }
 
   door.open = open;
+  console.warn(open ? "[VolcanoDoor] 문 열림" : "[VolcanoDoor] 문 닫힘");
 }
 
 // ========================================
 // 화산 내부 고대 신전 던전
 // ========================================
-
