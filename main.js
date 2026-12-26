@@ -757,7 +757,7 @@ function showTradeChannelMenu(player, channelKey) {
   const body = isProcessing
     ? `${channel.desc}\n\n§e거래 처리 중입니다. 잠시 후 다시 확인하세요.`
     : offer
-    ? `${channel.desc}\n\n§f등록 물품: §e${formatTradeItemName(offer.typeId, offer.nameTag)}\n§f수량: §e${offer.amount}개\n§f등록자: §e${offer.ownerName || "알 수 없음"}\n\n${isOwner ? "§a내가 등록한 거래입니다." : "§7내용을 확인하고 수락할 수 있습니다."}`
+    ? `${channel.desc}\n\n§f등록 물품: §e${formatTradeItemName(offer.typeId, offer.nameTag)}\n§f수량: §e${offer.amount}개\n§f등록자: §e${offer.ownerName || "알 수 없음"}\n\n${isOwner ? "§a내가 등록한 거래입니다." : isCounterpart ? "§7내용을 확인하고 수락할 수 있습니다." : "§7같은 직업은 등록된 거래를 수락할 수 없습니다."}`
     : `${channel.desc}\n\n§7현재 등록된 거래가 없습니다.`;
 
   const form = new ActionFormData().title(channel.title).body(body);
