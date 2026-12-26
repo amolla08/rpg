@@ -107,14 +107,35 @@ verifyMcpack(behaviorPackPath, [
 ]);
 verifyMcpack(resourcePackPath, ["manifest.json", "blocks.json", "textures/terrain_texture.json", "textures/item_texture.json"]);
 
+// A .mcaddon is a ZIP containing the pack directories themselves,
+// not nested .mcpack archive files.
 const addon = new AdmZip();
-addon.addLocalFile(behaviorPackPath);
-addon.addLocalFile(resourcePackPath);
+function copyPackIntoAddon(packPath, folderName) {
+  const packZip = new AdmZip(packPath);
+  for (const entry of packZip.getEntries()) {
+    const entryName = entry.entryName.replace(/\\\\/g, "/");
+    if (entry.isDirectory) {
+      addon.addFile(folderName + "/" + entryName.replace(/\\/$/, "") + "/", Buffer.alloc(0));
+    } else {
+      addon.addFile(folderName + "/" + entryName, entry.getData());
+    }
+  }
+}
+copyPackIntoAddon(behaviorPackPath, "직업 생존 RPG");
+copyPackIntoAddon(resourcePackPath, "Volcano RPG - 광석 텍스처");
 addon.writeZip(addonPath);
+
 const addonCheck = new AdmZip(addonPath);
-const addonEntries = new Set(addonCheck.getEntries().map((entry) => entry.entryName));
-if (!addonEntries.has(behaviorPackName) || !addonEntries.has(resourcePackName)) {
-  throw new Error(".mcaddon 안에 행동팩과 리소스팩이 모두 들어 있지 않습니다.");
+const addonEntries = new Set(addonCheck.getEntries().map((entry) => entry.entryName.replace(/\\\\/g, "/")));
+for (const required of [
+  "직업 생존 RPG/manifest.json",
+  "직업 생존 RPG/main.js",
+  "Volcano RPG - 광석 텍스처/manifest.json",
+  "Volcano RPG - 광석 텍스처/blocks.json"
+]) {
+  if (!addonEntries.has(required)) {
+    throw new Error(".mcaddon 내부에 " + required + " 파일이 없습니다.");
+  }
 }
 
 console.log("설치 파일 생성 및 내부 구조 검사 완료:");
