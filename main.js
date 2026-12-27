@@ -4272,7 +4272,8 @@ function* placeTownGreenhouseGen(d){
   // Clear the previous open-air farm inside its established footprint.
   yield* townFillGen(d,-90,0,35,-45,30,85,"minecraft:air");
   // The imported Olivares greenhouse is 41x32x30; place it centered in the old farm plot.
-  world.structureManager.place(id,d,{x:-88,y:TOWN_BASE_Y-1,z:44});
+  // Rotate the original structure so the intended front faces the road and the annex remains behind the main building for farming.
+  world.structureManager.place(id,d,{x:-88,y:TOWN_BASE_Y-1,z:44},{rotation:"Rotate180"});
   console.warn("[TownBuild] Olivares 원본 온실 배치 완료: "+id+" @ -88,"+(TOWN_BASE_Y-1)+",44");
   yield;
 }
@@ -4298,23 +4299,28 @@ function* buildTownBenchGen(d,x,z){
   yield;
 }
 function* buildTownLampGen(d,x,z,roadDx,roadDz){
-  // Remove the previous lamp's exact wall, lantern, and side-fence blocks.
-  for(let y=0;y<=3;y++){
+  // Remove the previous lamp's exact wall, arm, and lantern blocks.
+  for(let y=0;y<=4;y++){
     const block=d.getBlock({x,y,z});
     if(block&&block.typeId==="minecraft:stone_brick_wall")townSetBlock(d,x,y,z,"minecraft:air");
   }
   const oldLantern=d.getBlock({x,y:4,z});
   if(oldLantern&&oldLantern.typeId==="minecraft:lantern")townSetBlock(d,x,4,z,"minecraft:air");
+  const oldArmX=x+roadDx,oldArmZ=z+roadDz;
+  const oldArm=d.getBlock({x:oldArmX,y:2,z:oldArmZ});
+  if(oldArm&&oldArm.typeId==="minecraft:dark_oak_fence")townSetBlock(d,oldArmX,2,oldArmZ,"minecraft:air");
+  const oldArmLantern=d.getBlock({x:oldArmX,y:1,z:oldArmZ});
+  if(oldArmLantern&&oldArmLantern.typeId==="minecraft:lantern")townSetBlock(d,oldArmX,1,oldArmZ,"minecraft:air");
   for(const side of [-1,1]){
     const oldFence=d.getBlock({x:x+side,y:3,z});
     if(oldFence&&oldFence.typeId==="minecraft:dark_oak_fence")townSetBlock(d,x+side,3,z,"minecraft:air");
   }
-  // Three dark-oak fences form the vertical post.
-  for(let y=0;y<=2;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_fence");
-  // The fourth fence extends toward the road; the lantern hangs directly below it.
+  // Five dark-oak fences form the vertical post.
+  for(let y=0;y<=4;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_fence");
+  // The sixth fence extends toward the road; the lantern hangs directly below it.
   const armX=x+roadDx,armZ=z+roadDz;
-  townSetBlock(d,armX,2,armZ,"minecraft:dark_oak_fence");
-  townSetBlock(d,armX,1,armZ,"minecraft:lantern");
+  townSetBlock(d,armX,4,armZ,"minecraft:dark_oak_fence");
+  townSetBlock(d,armX,3,armZ,"minecraft:lantern");
   yield;
 }
 function* buildTownTreeGen(d,x,z){
@@ -4327,7 +4333,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v27 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v28 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* placeTownOlivaresStructuresGen(d);
     yield* placeTownGreenhouseGen(d);
@@ -4362,9 +4368,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,27);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,28);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v27 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v28 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4391,7 +4397,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=27&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=28&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
