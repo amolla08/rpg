@@ -390,10 +390,10 @@ function* buildMarketStallGen(d,cx,cz,colorA,colorB){
 function* buildTownMarketSquareGen(d){
   // Market Square: four coloured timber houses, six striped stalls and the enlarged round fountain.
   yield* buildTownFountainGen(d);
-  yield* buildMarketHouseGen(d,-14,-11,"minecraft:white_terracotta","minecraft:brick_stairs","minecraft:bricks");
-  yield* buildMarketHouseGen(d,14,-11,"minecraft:yellow_terracotta","minecraft:brick_stairs","minecraft:bricks");
-  yield* buildMarketHouseGen(d,-14,11,"minecraft:light_blue_terracotta","minecraft:brick_stairs","minecraft:bricks");
-  yield* buildMarketHouseGen(d,14,11,"minecraft:pink_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,-32,-14,"minecraft:white_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,32,-14,"minecraft:yellow_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,-32,14,"minecraft:light_blue_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,32,14,"minecraft:pink_terracotta","minecraft:brick_stairs","minecraft:bricks");
   for(const p of [[-7,-16],[7,-16],[-7,16],[7,16],[-19,0],[19,0]])
     yield* buildMarketStallGen(d,p[0],p[1],"minecraft:red_wool","minecraft:white_wool");
 }
@@ -609,7 +609,7 @@ function* buildTownBlacksmithGen(d){
   townSetBlock(d,50,2,53,"minecraft:anvil");
 }
 function* buildTownInteriorsGen(d){
-  for(const [cx,cz] of [[-14,-11],[14,-11],[-14,11],[14,11]]){
+  for(const [cx,cz] of [[-32,-14],[32,-14],[-32,14],[32,14]]){
     townSetBlock(d,cx-2,1,cz-2,"minecraft:barrel");townSetBlock(d,cx+2,1,cz-2,"minecraft:bookshelf");
     townSetBlock(d,cx,1,cz-1,"minecraft:oak_slab");townSetBlock(d,cx,8,cz,"minecraft:lantern");
   }
@@ -728,8 +728,8 @@ function* buildTownDepthDetailsGen(d){
 }
 
 function* buildTownFountainGen(d){
-  // Large circular stone basin retained as the centrepiece of the new Market Square.
-  yield* townFillGen(d,-13,1,-13,13,9,13,"minecraft:air");
+  // Large circular basin with a taller central spout and longer four-sided cascades.
+  yield* townFillGen(d,-13,1,-13,13,12,13,"minecraft:air");
   for(let x=-12;x<=12;x++)for(let z=-12;z<=12;z++){
     const r=Math.sqrt(x*x+z*z);
     if(r<=12.5)townSetBlock(d,x,0,z,"minecraft:polished_andesite");
@@ -739,11 +739,11 @@ function* buildTownFountainGen(d){
     }
     if(r<=9.5)townSetBlock(d,x,1,z,"minecraft:water");
   }
-  yield* townFillGen(d,-1,2,-1,1,3,1,"minecraft:polished_andesite");
-  townSetBlock(d,0,4,0,"minecraft:water");
+  for(let y=2;y<=7;y++)townSetBlock(d,0,y,0,"minecraft:polished_andesite");
+  townSetBlock(d,0,8,0,"minecraft:water");
   for(const side of ["north","south","east","west"]){
-    for(let step=1;step<=3;step++){
-      const y=4-step;
+    for(let step=1;step<=7;step++){
+      const y=8-step;
       const x=side==="east"?step:side==="west"?-step:0;
       const z=side==="south"?step:side==="north"?-step:0;
       townSetBlock(d,x,y,z,"minecraft:water");
@@ -777,7 +777,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] 입체 지붕·실내 인테리어 마을 v18 생성 시작");
+    console.warn("[Town] 입체 지붕·실내 인테리어·분수 개선 마을 v19 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* buildTownMarketSquareGen(d);
     yield* buildTownGuildhallGen(d);
@@ -823,7 +823,7 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,18);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,19);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
     console.warn("[Town] 입체 지붕·실내 인테리어 마을 v18 생성 완료");
   }catch(error){
@@ -852,7 +852,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=18&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=19&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
