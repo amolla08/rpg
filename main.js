@@ -4615,21 +4615,24 @@ function* buildTitheBarnGen(d){
     townSetBlock(d,x,12,z,"minecraft:dark_oak_log");
 }
 function* buildTownFountainGen(d){
-  yield* townFillGen(d,-9,1,-9,9,12,9,"minecraft:air");
+  // Low, open basin wall keeps the water visible from the square.
+  yield* townFillGen(d,-9,1,-9,9,8,9,"minecraft:air");
   yield* townFillGen(d,-8,0,-8,8,0,8,"minecraft:polished_andesite");
-  // Continuous raised basin rim: the water channel stays enclosed on every side.
   for(let x=-7;x<=7;x++)for(let z=-7;z<=7;z++){
     if(Math.max(Math.abs(x),Math.abs(z))===7){
-      // The rim rises above the fountain's highest water level.
-      for(let y=1;y<=9;y++)townSetBlock(d,x,y,z,"minecraft:stone_bricks");
+      townSetBlock(d,x,1,z,"minecraft:stone_bricks");
+      townSetBlock(d,x,2,z,"minecraft:stone_bricks");
     }
     if(Math.max(Math.abs(x),Math.abs(z))===6)townSetBlock(d,x,1,z,"minecraft:water");
   }
-  yield* townFillGen(d,-1,2,-1,1,7,1,"minecraft:polished_andesite");
-  townSetBlock(d,0,8,0,"minecraft:water");
+  // Visible central spout and four short cascades feed the shallow basin.
+  yield* townFillGen(d,-1,2,-1,1,3,1,"minecraft:polished_andesite");
+  townSetBlock(d,0,4,0,"minecraft:water");
   for(const side of ["north","south","east","west"]){
-    for(let step=1;step<=6;step++){
-      const y=9-step,x=side==="east"?step:side==="west"?-step:0,z=side==="south"?step:side==="north"?-step:0;
+    for(let step=1;step<=3;step++){
+      const y=4-step;
+      const x=side==="east"?step:side==="west"?-step:0;
+      const z=side==="south"?step:side==="north"?-step:0;
       townSetBlock(d,x,y,z,"minecraft:water");
       townSetStair(d,x,y-1,z,"minecraft:stone_brick_stairs",side);
     }
@@ -4661,16 +4664,17 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 건축물 기반 마을 v10 생성 시작");
+    console.warn("[Town] Olivares 건축물 기반 마을 v12 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
-    for(const a of [[0,16,0,88,5],[0,-16,0,-88,5],[16,0,88,0,5],[-16,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
-      yield* buildTownRoadGen(d,...a);
     yield* buildTownFountainGen(d);
     yield* buildBelfryGen(d);
     yield* buildGreatHallGen(d);
     yield* buildManorHouseGen(d);
     yield* buildNobleHouseGen(d);
     yield* buildTitheBarnGen(d);
+    // Buildings and farm plots are complete; pave roads last so their clearing volumes cannot erase them.
+    for(const a of [[0,16,0,88,5],[0,-16,0,-88,5],[16,0,88,0,5],[-16,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
+      yield* buildTownRoadGen(d,...a);
     // Farm plot remains at its existing protected location.
     yield* townFillGen(d,-90,0,35,-45,0,85,"minecraft:dirt");
     for(let x=-88;x<=-47;x++)for(let z=38;z<=82;z++){
@@ -4678,6 +4682,9 @@ function* generateTownWorld(d,ids){
       if((x+z)%180===0)yield;
     }
     for(const p of [[-82,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])
+      yield* buildTownTreeGen(d,p[0],p[1]);
+    // Roadside trees: placed outside road widths and clear of the existing building footprints.
+    for(const p of [[-7,-40],[7,-40],[-7,-20],[7,-20],[-7,20],[7,20],[-7,40],[7,40],[-25,-32],[25,-32],[-25,32],[25,32]])
       yield* buildTownTreeGen(d,p[0],p[1]);
     for(const p of [[-12,-12],[-12,12],[12,-12],[12,12],[-24,-20],[24,-20],[-24,20],[24,20]])
       yield* buildTownBenchGen(d,p[0],p[1]);
@@ -4699,9 +4706,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",0,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,11);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,12);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 건축물 기반 마을 v11 생성 완료");
+    console.warn("[Town] Olivares 건축물 기반 마을 v12 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4728,7 +4735,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=10&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=12&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
