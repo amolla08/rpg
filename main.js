@@ -609,7 +609,6 @@ function setJob(player, newJob) {
 // ==========================================
 const PLAYER_TRADES = new Map();
 const PLAYER_TRADE_REQUESTS = new Map();
-const PLAYER_TRADE_SLOTS = 4;
 
 function getPlayerInventory(player) {
   return player.getComponent("minecraft:inventory")?.container;
@@ -840,11 +839,6 @@ function showPlayerTradeAddMenu(player, sessionId) {
   const session = PLAYER_TRADES.get(sessionId);
   if (!session) return;
   const offers = getTradeOffers(session, player.id);
-  if (offers.length >= PLAYER_TRADE_SLOTS) {
-    player.sendMessage("§c한 플레이어는 최대 " + PLAYER_TRADE_SLOTS + "개 아이템 묶음까지 제안할 수 있습니다.");
-    showPlayerTradeSession(player, sessionId);
-    return;
-  }
   const inventory = getPlayerInventory(player);
   if (!inventory) return;
   const slots = [];
