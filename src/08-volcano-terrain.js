@@ -254,42 +254,33 @@ function* generateVolcano() {
   // 4. 6갈래 실제 용암 폭포
   // ========================================
 
-  console.warn("[VolcanoRepair] 실제 용암 폭포 생성 시작");
+  console.warn("[VolcanoRepair] 6갈래 용암 폭포 경로 생성 시작");
 
-  // 화산 정상 외곽에 용암 원천 블록 6개 설치
-  // 이후 용암의 자연 유체 업데이트로 산비탈을 따라 흐르게 한다.
-  const lavaSourceY = topY - 1;
-  const lavaSourceRadius = VOLCANO.topRadius + 3;
-
+  // 자연 유체 업데이트에만 맡기지 않고, 화산 외벽 표면을 따라
+  // 위에서 아래까지 이어지는 연속 용암 경로를 각 방향에 직접 배치한다.
   for (let stream = 0; stream < 6; stream++) {
     const angle = Math.PI * 2 * stream / 6;
+    let streamBlocks = 0;
 
-    const x = Math.floor(
-      VOLCANO.x + Math.cos(angle) * lavaSourceRadius
-    );
+    for (let y = topY - 1; y >= VOLCANO.baseY + 2; y--) {
+      const surfaceRadius = getVolcanoRadius(y, angle);
+      const streamRadius = surfaceRadius + 0.35;
+      const x = Math.round(VOLCANO.x + Math.cos(angle) * streamRadius);
+      const z = Math.round(VOLCANO.z + Math.sin(angle) * streamRadius);
 
-    const z = Math.floor(
-      VOLCANO.z + Math.sin(angle) * lavaSourceRadius
-    );
-
-    try {
-      dimension.runCommand(
-        `setblock ${x} ${lavaSourceY} ${z} lava`
-      );
-
-      console.warn(
-        `[VolcanoRepair] 용암 원천 ${stream + 1}/6 생성: ${x}, ${lavaSourceY}, ${z}`
-      );
-    } catch (error) {
-      console.warn(
-        `[VolcanoRepair] 용암 원천 생성 실패: ${error}`
-      );
+      placeBlock(x, y, z, "minecraft:lava");
+      streamBlocks++;
+      processed++;
+      if (processed % 200 === 0) yield;
     }
 
+    console.warn(
+      `[VolcanoRepair] 용암 폭포 ${stream + 1}/6 경로 생성 완료: ${streamBlocks}블록`
+    );
     yield;
   }
 
-  console.warn("[VolcanoRepair] 6갈래 용암 원천 설치 완료");
+  console.warn("[VolcanoRepair] 6갈래 연속 용암 폭포 생성 완료");
 
   // ========================================
   // 5. 혼합형 나선 등반로
