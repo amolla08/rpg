@@ -351,6 +351,23 @@ function* generateVolcano() {
   console.warn(`[VolcanoRepair] 처리 블록: ${processed}`);
   console.warn(`[VolcanoRepair] 접근 실패: ${skipped}`);
 
+  // 이전 강화방의 던전 중첩 흔적을 던전 재생성 전에 제거한다.
+  // 이어지는 던전 생성기가 이 영역을 다시 채우므로 던전 구조는 보존된다.
+  for (let x = 693; x <= 707; x++) {
+    for (let z = 693; z <= 707; z++) {
+      for (let y = 180; y <= 217; y++) {
+        try {
+          const block = dimension.getBlock({ x, y, z });
+          if (block) block.setType("minecraft:air");
+        } catch (error) {
+          skipped++;
+        }
+        processed++;
+        if (processed % 200 === 0) yield;
+      }
+    }
+  }
+
   // 화산 내부 던전은 강화방과 분리된 독립 장소로 먼저 생성한다.
   yield* generateVolcanoInteriorDungeon(dimension);
   yield* generateVolcanoShrineAndForge(dimension);
