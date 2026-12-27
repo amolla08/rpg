@@ -95,7 +95,12 @@ function showPlayerTradeRequest(player) {
     .button("§a수락")
     .button("§c거절");
   form.show(player).then((result) => {
-    if (result.canceled) return;
+    if (result.canceled) {
+      const pending = PLAYER_TRADE_REQUESTS.get(player.id);
+      if (pending && pending.fromId === request.fromId) PLAYER_TRADE_REQUESTS.delete(player.id);
+      sender.sendMessage("§7[거래 요청] " + player.name + "님이 응답하지 않아 요청이 종료되었습니다.");
+      return;
+    }
     const latest = PLAYER_TRADE_REQUESTS.get(player.id);
     if (!latest || latest.fromId !== request.fromId) return;
     PLAYER_TRADE_REQUESTS.delete(player.id);

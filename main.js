@@ -250,7 +250,6 @@ const TRADER_ENTITIES = new Set([
   "minecraft:wandering_trader"
 ]);
 
-
 function notify(player, message) {
   system.run(() => {
     try {
@@ -604,7 +603,6 @@ function setJob(player, newJob) {
 }
 
 // ==========================================
-
 // ==========================================
 // 플레이어 1:1 아이템 거래
 // 아이템은 양측 최종 확인 전까지 인벤토리에 보관한다.
@@ -702,7 +700,12 @@ function showPlayerTradeRequest(player) {
     .button("§a수락")
     .button("§c거절");
   form.show(player).then((result) => {
-    if (result.canceled) return;
+    if (result.canceled) {
+      const pending = PLAYER_TRADE_REQUESTS.get(player.id);
+      if (pending && pending.fromId === request.fromId) PLAYER_TRADE_REQUESTS.delete(player.id);
+      sender.sendMessage("§7[거래 요청] " + player.name + "님이 응답하지 않아 요청이 종료되었습니다.");
+      return;
+    }
     const latest = PLAYER_TRADE_REQUESTS.get(player.id);
     if (!latest || latest.fromId !== request.fromId) return;
     PLAYER_TRADE_REQUESTS.delete(player.id);
@@ -1362,7 +1365,6 @@ function resetJobProgressForTesting(player) {
 }
 
 // ==========================================
-
 // 던전 1차 시스템: 관리자 명령으로 시험 생성
 // 일반 던전이 기본이며 20% 확률로 중급 던전으로 강화된다.
 // 확률은 DUNGEON_UPGRADE_CHANCE 값으로 조정 가능.
@@ -1491,7 +1493,6 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 });
 
 // ========================================
-
 // 직업별 상시 능력 시스템
 // ========================================
 
@@ -1660,7 +1661,6 @@ world.afterEvents.entityHurt.subscribe((event) => {
     } catch {}
   });
 });
-
 
 // 블록 파괴 제한
 world.beforeEvents.playerBreakBlock.subscribe((event) => {
@@ -2063,7 +2063,6 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 // 네더 특수 광물 획득 시스템
 // ========================================
 
-
 const NETHER_SPECIAL_MINERALS = {
   "minecraft:netherrack": true,
   "minecraft:basalt": true,
@@ -2267,7 +2266,6 @@ system.runInterval(() => {
   }
 }, 100);
 // ========================================
-
 // 거대 화산 생성 시스템
 // ========================================
 
@@ -2644,7 +2642,6 @@ function* generateVolcano() {
 // 분화구 공중 신전 + 지하 대장장이 전용 강화방
 // ========================================
 
-
 const BLACKSMITH_FORGE = {
   x: 700,
   z: 700,
@@ -2925,7 +2922,6 @@ function* generateVolcanoShrineAndForge(dimension) {
 // ========================================
 
 
-
 function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
   try {
     const block = dimension.getBlock({ x, y, z });
@@ -3090,7 +3086,6 @@ function setVolcanoDoorState(dimension, open) {
   else console.warn("[VolcanoDoor] 측면 자동문 변경 실패 " + failed + "블록");
   return failed === 0;
 }
-
 let VOLCANO_REPAIR_COMPLETE = false;
 
 const VOLCANO_DUNGEON = {
@@ -3678,7 +3673,6 @@ function removeVolcanoChunks() {
   console.warn("[VolcanoLoader] 화산 청크 로더 9개 반환 완료");
 }
 
-
 // ========================================
 // 피로도 시스템
 // 최대 피로도 100, 활동으로 증가하고 휴식 중 천천히 감소한다.
@@ -3907,7 +3901,6 @@ world.afterEvents.playerLeave.subscribe((event) => {
   FATIGUE_ACTIONBAR_TICK.delete(event.playerId);
   saveFatigueData();
 });
-
 // ========================================
 // 중앙 마을 / 화폐 / 상점 / 귀환 / 시설 시스템
 // 마을 중심: 오버월드 (0, 0), 기본 구역: 200x200
