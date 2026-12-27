@@ -17,10 +17,9 @@ const expectedOreIds = [
   "rpg:abyss_crystal_ore", "rpg:ancient_ore", "rpg:demon_ore",
   "rpg:flame_stone_ore", "rpg:magic_crystal_ore", "rpg:sunstone_ore"
 ];
-const expectedItemIds = [
-  "rpg:abyss_crystal", "rpg:ancient_metal", "rpg:demon_metal",
-  "rpg:flame_stone", "rpg:geothermal_crystal", "rpg:ash_crystal",
-  "rpg:magic_crystal", "rpg:sunstone"
+const expectedItemTextures = [
+  "abyss_crystal", "ancient_metal", "demon_metal", "flame_stone",
+  "geothermal_crystal", "ash_crystal", "magic_crystal", "sunstone"
 ];
 
 function ensureFile(file) {
@@ -59,7 +58,13 @@ function buildResourcePack() {
   const rpManifest = parseJson(resourcePack.getEntry("manifest.json").getData(), "리소스팩 manifest.json");
   const rpBlocks = parseJson(resourcePack.getEntry("blocks.json").getData(), "리소스팩 blocks.json");
   parseJson(resourcePack.getEntry("textures/terrain_texture.json").getData(), "리소스팩 terrain_texture.json");
-  parseJson(resourcePack.getEntry("textures/item_texture.json").getData(), "리소스팩 item_texture.json");
+  const itemTextureJson = parseJson(resourcePack.getEntry("textures/item_texture.json").getData(), "리소스팩 item_texture.json");
+  const itemTextureData = itemTextureJson.texture_data || {};
+  for (const texture of expectedItemTextures) {
+    if (!Object.prototype.hasOwnProperty.call(itemTextureData, texture)) {
+      throw new Error("리소스팩 item_texture.json에 " + texture + " 아이콘 연결이 없습니다.");
+    }
+  }
 
   for (const id of expectedOreIds) {
     if (!Object.prototype.hasOwnProperty.call(rpBlocks, id)) {
