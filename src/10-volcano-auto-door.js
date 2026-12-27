@@ -31,7 +31,7 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   if (!player || !block || block.typeId !== "minecraft:lodestone") return;
 
   if (
-    block.location.x !== 844 ||
+    block.location.x !== 732 ||
     block.location.y !== BLACKSMITH_FORGE.floorY + 1 ||
     block.location.z !== 700
   ) return;
