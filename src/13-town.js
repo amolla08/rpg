@@ -389,22 +389,16 @@ function* buildMarketHouseGen(d,cx,cz,upper,roofStair,roofBlock){
   yield* buildTownGableEndGen(d,cx,z2,10,3,upper);
   for(const x of [x1,x2])for(const z of [z1,z2])
     for(let y=1;y<=9;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
-  for(const [dx,dz] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
-    townSetBlock(d,cx+dx*5,4,cz+dz*5,"minecraft:lantern");
-  }
 }
 function* buildMarketStallGen(d,cx,cz,colorA,colorB){
   for(const dx of [-2,2])for(const dz of [-1,1]){
     for(let y=1;y<=4;y++)townSetBlock(d,cx+dx,y,cz+dz,"minecraft:dark_oak_fence");
   }
-  for(let dx=-2;dx<=2;dx++)for(let dz=-1;dz<=1;dz++)
-    townSetBlock(d,cx+dx,2,cz+dz,"minecraft:spruce_planks");
+  // Counter stays on the front edge so a vendor can stand safely in the centre.
+  for(let dx=-2;dx<=2;dx++)townSetBlock(d,cx+dx,2,cz+1,"minecraft:spruce_planks");
   for(let dx=-2;dx<=2;dx++)for(let dz=-1;dz<=1;dz++)
     townSetBlock(d,cx+dx,5,cz+dz,(dx+2)%2===0?colorA:colorB);
-  for(let dx=-2;dx<=2;dx++){
-    townSetBlock(d,cx+dx,3,cz-1,"minecraft:barrel");
-    townSetBlock(d,cx+dx,3,cz+1,"minecraft:barrel");
-  }
+  for(const dx of [-2,2])townSetBlock(d,cx+dx,3,cz+1,"minecraft:barrel");
   townSetBlock(d,cx,6,cz,"minecraft:lantern");
   yield;
 }
@@ -523,8 +517,6 @@ function* buildTownTavernGen(d){
     for(let y=20;y<=27;y++)townSetBlock(d,cx,y,cz,"minecraft:bricks");
     townSetBlock(d,cx,28,cz,"minecraft:campfire");
   }
-  for(const x of [-80,-54])for(const z of [-47,-32])
-    townSetBlock(d,x,8,z,"minecraft:lantern");
 }
 function* buildTownBakeryGen(d){
   // Bakery: stone shop, projecting cake window, white timber upper floor, complete red roof and oven tower.
@@ -565,7 +557,6 @@ function* buildTownBakeryGen(d){
   townSetBlock(d,60,2,22,"minecraft:magma");
   for(let y=21;y<=23;y++)townSetBlock(d,61,y,25,"minecraft:bricks");
   townSetBlock(d,61,24,25,"minecraft:campfire");
-  for(const x of [45,61])townSetBlock(d,x,5,z1-2,"minecraft:lantern");
   for(const x of [47,52,57]){
     townSetBlock(d,x,0,z1-2,"minecraft:dirt");
     townSetBlock(d,x,1,z1-2,"minecraft:poppy");
@@ -623,8 +614,6 @@ function* buildTownBlacksmithGen(d){
   yield* buildTownGableEndGen(d,53,z2-1,16,6,"minecraft:white_terracotta");
   for(const x of [48,58])for(let y=22;y<=28;y++)townSetBlock(d,x,y,40,"minecraft:bricks");
   townSetBlock(d,48,29,40,"minecraft:campfire");
-  for(const p of [[33,40],[43,40],[33,53],[43,53],[48,40],[58,53]])
-    townSetBlock(d,p[0],4,p[1],"minecraft:lantern");
   townSetBlock(d,50,2,53,"minecraft:anvil");
 }
 function* buildTownFountainGen(d){
@@ -688,7 +677,7 @@ function* generateTownWorld(d,ids){
     yield* buildMarketStallGen(d,39,-31,"minecraft:blue_wool","minecraft:white_wool");
     yield* buildMarketStallGen(d,64,-31,"minecraft:yellow_wool","minecraft:white_wool");
     // Buildings and farm plots are complete; pave roads last so their clearing volumes cannot erase them.
-    for(const a of [[0,20,0,88,5],[0,-20,0,-88,5],[23,0,88,0,5],[-23,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
+    for(const a of [[0,20,0,88,5],[0,-20,0,-88,5],[24,0,88,0,5],[-24,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
       yield* buildTownRoadGen(d,...a);
     // Farm plot remains at its existing protected location.
     yield* townFillGen(d,-90,0,35,-45,0,85,"minecraft:dirt");
