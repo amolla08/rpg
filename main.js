@@ -4372,6 +4372,15 @@ function* buildBelfryGen(d){
     }
     townSetBlock(d,x,26,z,"minecraft:stone_brick_wall");
   }
+  // Middle tower stage: continuous brick walls and sandstone string courses behind the clock faces.
+  for(let y=20;y<=31;y++){
+    for(let x=tx1;x<=tx2;x++)for(let z=tz1;z<=tz2;z++){
+      const edge=x===tx1||x===tx2||z===tz1||z===tz2;
+      const corner=(x===tx1||x===tx2)&&(z===tz1||z===tz2);
+      townSetBlock(d,x,y,z,edge?(y===20||y===31||corner?"minecraft:smooth_sandstone":"minecraft:bricks"):"minecraft:air");
+    }
+    if(y%4===0)yield;
+  }
   // Great blue-and-gold clock faces on all four sides.
   for(const side of ["north","south","east","west"]){
     for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){
