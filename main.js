@@ -3964,9 +3964,9 @@ const TOWN_PROTECTED_AREAS = [
 const TOWN_NPC_ANCHORS = {
   mineral: { x: -12, z: -10, y: 1 },
   seeds: { x: -3, z: -10, y: 1 },
-  food: { x: 51, z: 12, y: 2 },
+  food: { x: 51, z: 9, y: 2 },
   general: { x: 54, z: 41, y: 2 },
-  inn: { x: -61, z: -35, y: 2 },
+  inn: { x: -63, z: -34, y: 2 },
   guild: { x: 45, z: -43, y: 1 }
 };
 
@@ -4335,7 +4335,8 @@ function* placeTownGreenhouseGen(d){
   world.structureManager.place(id,d,{x:-88,y:TOWN_BASE_Y-1,z:44},{rotation:"Rotate180"});
   // The annex's outside door is retained. Add the missing internal door at
   // original local coordinate (20,3,21), transformed by the 180-degree rotation.
-  townSetDoor(d,-68,TOWN_BASE_Y+2,52,"minecraft:dark_oak_door","north");
+  const annexDoorPlaced=townSetDoor(d,-68,TOWN_BASE_Y+2,52,"minecraft:dark_oak_door","north");
+  if(!annexDoorPlaced)throw new Error("[TownBuild] 온실 별관-본관 내부문을 배치하지 못했습니다.");
   console.warn("[TownBuild] Olivares 원본 온실 및 별관-본관 내부문 배치 완료: "+id+" @ -88,"+(TOWN_BASE_Y-1)+",44");
   yield;
 }
