@@ -1,7 +1,7 @@
 const BLACKSMITH_FORGE = {
   x: 700,
   z: 700,
-  floorY: 80,
+  floorY: 13,
   interiorWidth: 13,
   interiorHeight: 14
 };
@@ -10,11 +10,11 @@ const BLACKSMITH_FORGE = {
 // ========================================
 
 const VOLCANO_FORGE_AREA = {
-  floorY: 202,
+  floorY: 135,
   lavaRoom: { minX: 703, maxX: 712, minZ: 695, maxZ: 705 },
   lodestoneRoom: { minX: 713, maxX: 721, minZ: 696, maxZ: 704 },
   doorRoom: { minX: 712, maxX: 713, minZ: 699, maxZ: 701 },
-  lavaCorridor: { minX: 698, maxX: 702, minZ: 698, maxZ: 702, minY: 203, maxY: 236 }
+  lavaCorridor: { minX: 698, maxX: 702, minZ: 698, maxZ: 702, minY: 136, maxY: 169 }
 };
 
 const VOLCANO_AUTO_DOOR = {
@@ -64,7 +64,7 @@ function* generateVolcanoShrineAndForge(dimension) {
     count++;
   };
 
-  const shrineY = VOLCANO.baseY + VOLCANO.height - 7; // Y=237, 용암 호수(Y=236) 바로 위
+  const shrineY = VOLCANO.baseY + VOLCANO.height - 7; // Y=170, 용암 호수(Y=169) 바로 위
   const cx = VOLCANO.x;
   const cz = VOLCANO.z;
 
@@ -148,7 +148,7 @@ function* generateVolcanoShrineAndForge(dimension) {
   // 기존 던전과 겹치던 강화방 흔적은 던전 생성 전에 정리했다.
   // 여기서는 던전 내부를 지우지 않는다.
   // 구형 방과 통로를 제거하되 신전으로 이어지는 다리 블록은 보존한다.
-  for(let x=698;x<=736;x++)for(let z=695;z<=705;z++)for(let y=202;y<=shrineY-1;y++){
+  for(let x=698;x<=736;x++)for(let z=695;z<=705;z++)for(let y=135;y<=shrineY-1;y++){
     const bridgeY=x>=cx+18&&x<=cx+47?Math.floor(shrineY-((x-(cx+18))/29)*4):-999;
     if(z>=cz-1&&z<=cz+1&&y>=bridgeY&&y<=bridgeY+2)continue;
     put(x,y,z,"minecraft:air"); if(count%200===0)yield;
