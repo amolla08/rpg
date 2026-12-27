@@ -32,6 +32,13 @@ const VOLCANO_ROOM_DOOR = {
   height: 4, open: false
 };
 
+const VOLCANO_DOOR_CONTROL_LODESTONE = {
+  x: 701, y: VOLCANO_FORGE_AREA.floorY + 1, z: 700
+};
+const VOLCANO_FORGE_ENTRY_LODESTONE = {
+  x: 717, y: VOLCANO_FORGE_AREA.floorY + 1, z: 700
+};
+
 // 추후 특수 강화 기능에서 사용하는 위치 판정 함수
 function isInsideBlacksmithForge(location) {
   const half = 7;
@@ -191,6 +198,8 @@ function* generateVolcanoShrineAndForge(dimension) {
   // 용암통로 바닥. 플레이어가 바닥에 내려서 측면 자동문으로 나간다.
   for(let x=shaftX-2;x<=shaftX+2;x++)for(let z=shaftZ-2;z<=shaftZ+2;z++)
     put(x,roomFloorY,z,"minecraft:polished_blackstone_bricks");
+  // 대장장이 Lv.25 이상이 접근 제어를 활성화하는 자석석.
+  put(VOLCANO_DOOR_CONTROL_LODESTONE.x,VOLCANO_DOOR_CONTROL_LODESTONE.y,VOLCANO_DOOR_CONTROL_LODESTONE.z,"minecraft:lodestone");
   // 수직 용암통로에서 용암통로방으로 나가는 측면 자동문.
   for(let z=VOLCANO_AUTO_DOOR.z-1;z<=VOLCANO_AUTO_DOOR.z+1;z++)
     for(let y=VOLCANO_AUTO_DOOR.y;y<VOLCANO_AUTO_DOOR.y+VOLCANO_AUTO_DOOR.height;y++)
@@ -210,8 +219,8 @@ function* generateVolcanoShrineAndForge(dimension) {
   for(let x=712;x<=713;x++)for(let z=699;z<=701;z++)
     for(let y=VOLCANO_ROOM_DOOR.y;y<VOLCANO_ROOM_DOOR.y+VOLCANO_ROOM_DOOR.height;y++)
       put(x,y,z,"minecraft:polished_blackstone_bricks");
-  // 자석석방의 작동용 자석석.
-  put(717,roomFloorY+1,700,"minecraft:lodestone");
+  // 자석석방의 작동용 자석석. 대장장이 Lv.25 이상은 강화방으로 이동한다.
+  put(VOLCANO_FORGE_ENTRY_LODESTONE.x,VOLCANO_FORGE_ENTRY_LODESTONE.y,VOLCANO_FORGE_ENTRY_LODESTONE.z,"minecraft:lodestone");
 
   console.warn("[VolcanoStructure] 중앙 용암통로·용암통로방·자석석방·하부 강화방 재건 완료");
   generateVolcanoAutoDoor(dimension);
