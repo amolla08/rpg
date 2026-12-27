@@ -1,3 +1,5 @@
+let VOLCANO_REPAIR_COMPLETE = false;
+
 const VOLCANO_DUNGEON = {
   x: 700,
   y: 105,
