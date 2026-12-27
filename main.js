@@ -2635,6 +2635,23 @@ function* generateVolcano() {
   console.warn(`[VolcanoRepair] 처리 블록: ${processed}`);
   console.warn(`[VolcanoRepair] 접근 실패: ${skipped}`);
 
+  // 이전 강화방의 던전 중첩 흔적을 던전 재생성 전에 제거한다.
+  // 이어지는 던전 생성기가 이 영역을 다시 채우므로 던전 구조는 보존된다.
+  for (let x = 693; x <= 707; x++) {
+    for (let z = 693; z <= 707; z++) {
+      for (let y = 180; y <= 217; y++) {
+        try {
+          const block = dimension.getBlock({ x, y, z });
+          if (block) block.setType("minecraft:air");
+        } catch (error) {
+          skipped++;
+        }
+        processed++;
+        if (processed % 200 === 0) yield;
+      }
+    }
+  }
+
   // 화산 내부 던전은 강화방과 분리된 독립 장소로 먼저 생성한다.
   yield* generateVolcanoInteriorDungeon(dimension);
   yield* generateVolcanoShrineAndForge(dimension);
@@ -2653,7 +2670,7 @@ function* generateVolcano() {
 const BLACKSMITH_FORGE = {
   x: 700,
   z: 700,
-  floorY: 180,
+  floorY: 80,
   interiorWidth: 13,
   interiorHeight: 14
 };
@@ -2684,9 +2701,6 @@ const VOLCANO_ROOM_DOOR = {
   height: 4, open: false
 };
 
-const VOLCANO_DOOR_CONTROL_LODESTONE = {
-  x: 701, y: VOLCANO_FORGE_AREA.floorY + 1, z: 700
-};
 const VOLCANO_FORGE_ENTRY_LODESTONE = {
   x: 717, y: VOLCANO_FORGE_AREA.floorY + 1, z: 700
 };
@@ -2794,10 +2808,8 @@ function* generateVolcanoShrineAndForge(dimension) {
 
   console.warn("[VolcanoStructure] 지하 강화 구역 v2 재건 시작");
 
-  // 기존 강화방 위치와 구형 지하 통로를 비운다.
-  for(let x=693;x<=707;x++)for(let z=693;z<=707;z++)for(let y=180;y<=217;y++){
-    put(x,y,z,"minecraft:air"); if(count%200===0)yield;
-  }
+  // 기존 던전과 겹치던 강화방 흔적은 던전 생성 전에 정리했다.
+  // 여기서는 던전 내부를 지우지 않는다.
   // 구형 방과 통로를 제거하되 신전으로 이어지는 다리 블록은 보존한다.
   for(let x=698;x<=736;x++)for(let z=695;z<=705;z++)for(let y=202;y<=shrineY-1;y++){
     const bridgeY=x>=cx+18&&x<=cx+47?Math.floor(shrineY-((x-(cx+18))/29)*4):-999;
@@ -2845,8 +2857,6 @@ function* generateVolcanoShrineAndForge(dimension) {
   // 용암통로 바닥. 플레이어가 바닥에 내려서 측면 자동문으로 나간다.
   for(let x=shaftX-2;x<=shaftX+2;x++)for(let z=shaftZ-2;z<=shaftZ+2;z++)
     put(x,roomFloorY,z,"minecraft:polished_blackstone_bricks");
-  // 대장장이 Lv.25 이상이 접근 제어를 활성화하는 자석석.
-  put(VOLCANO_DOOR_CONTROL_LODESTONE.x,VOLCANO_DOOR_CONTROL_LODESTONE.y,VOLCANO_DOOR_CONTROL_LODESTONE.z,"minecraft:lodestone");
   // 수직 용암통로에서 용암통로방으로 나가는 측면 자동문.
   for(let z=VOLCANO_AUTO_DOOR.z-1;z<=VOLCANO_AUTO_DOOR.z+1;z++)
     for(let y=VOLCANO_AUTO_DOOR.y;y<VOLCANO_AUTO_DOOR.y+VOLCANO_AUTO_DOOR.height;y++)
@@ -2879,8 +2889,6 @@ function* generateVolcanoShrineAndForge(dimension) {
 // 화산 자동문 생성
 // ========================================
 
-const VOLCANO_HATCH_ACTIVATED_KEY = "rpg_volcano_hatch_activated_v1";
-try { VOLCANO_AUTO_DOOR.activated = world.getDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY) === true; } catch {}
 
 function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
   try {
@@ -2934,23 +2942,6 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   } else {
     player.sendMessage("§c문을 움직이지 못했습니다. 잠시 후 다시 시도하세요.");
   }
-});
-
-// 용암통로 바닥의 제어 자석석: 대장장이 Lv.25 이상이 처음 활성화하면 자동문이 작동한다.
-world.afterEvents.playerInteractWithBlock.subscribe((event) => {
-  const player = event.player;
-  const block = event.block;
-  if (!player || !block || block.typeId !== "minecraft:lodestone") return;
-  const p = block.location;
-  if (p.x !== VOLCANO_DOOR_CONTROL_LODESTONE.x || p.y !== VOLCANO_DOOR_CONTROL_LODESTONE.y || p.z !== VOLCANO_DOOR_CONTROL_LODESTONE.z) return;
-  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
-    player.sendMessage("§c대장장이 Lv.25 이상만 자동문을 활성화할 수 있습니다.");
-    return;
-  }
-  VOLCANO_AUTO_DOOR.activated = true;
-  try { world.setDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY, true); }
-  catch (error) { console.warn("[VolcanoDoor] 활성화 상태 저장 실패: " + error); }
-  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다. 자동문이 작동합니다.");
 });
 
 // 자석석방의 별도 입구 자석석: 대장장이 Lv.25 이상이면 강화방으로 즉시 이동한다.
@@ -3022,10 +3013,6 @@ function startVolcanoAutoDoorController(dimension) {
   const door = VOLCANO_AUTO_DOOR;
 
   system.runInterval(() => {
-    if (!door.activated) {
-      if (door.open) setVolcanoDoorState(dimension, false);
-      return;
-    }
     const playerNearHatch = world.getAllPlayers().some((player) => {
       if (player.dimension.id !== dimension.id) return false;
       const p = player.location;
@@ -4166,11 +4153,11 @@ function* buildTownRoadGen(d,x1,z1,x2,z2,width=5){
     if(++n%80===0)yield;
   }
 }
-function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under){
-  // Full, continuous steep slate roof: stepped courses rise from both eaves to the ridge.
-  const half=Math.floor((x2-x1)/2),ridge=Math.floor((x1+x2)/2);
+function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under,pitch=1){
+  // Complete roof slopes with optional two-block courses for wide, lower-pitched roofs.
+  const half=Math.floor((x2-x1)/(2*pitch)),ridge=Math.floor((x1+x2)/2);
   for(let layer=0;layer<=half;layer++){
-    const y=roofY+layer,lx=x1+layer,rx=x2-layer;
+    const y=roofY+layer,lx=x1+layer*pitch,rx=x2-layer*pitch;
     for(let z=z1;z<=z2;z++){
       for(let x=lx;x<=rx;x++)townSetBlock(d,x,y,z,under);
       townSetStair(d,lx,y,z,stair,"east");
@@ -4188,7 +4175,15 @@ function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under){
   }
 }
 function* clearLegacyTownBuildingsGen(d){
+  // Remove the previous five town buildings and their old footprints before placing replacements.
   const boxes=[
+    [-22,1,-78,22,78,-44],       // previous belfry
+    [28,1,-54,77,42,-18],       // previous great hall
+    [-86,1,-53,-39,35,-19],     // previous manor
+    [38,1,4,72,51,35],          // previous noble house
+    [27,1,33,83,35,67],         // previous tithe barn
+    [-23,1,-20,23,34,20],       // previous central fountain/square
+    [40,1,2,66,30,25],         // new bakery footprint and old residual blocks
     [-8,1,42,8,32,54],
     [30,1,-35,46,24,-21],
     [50,1,-35,66,24,-21],
@@ -4201,453 +4196,298 @@ function* clearLegacyTownBuildingsGen(d){
   ];
   for(const b of boxes)yield* townFillGen(d,b[0],b[1],b[2],b[3],b[4],b[5],"minecraft:air");
 }
-function* buildBelfryGen(d){
-  // Belfry reference: 35 x 22 footprint, 74 blocks high.
-  // Flemish brick cloth hall, arcade, paired dormers, stepped gables and staged tower.
-  const x1=-17,x2=17,z1=-70,z2=-49;
-  yield* townFillGen(d,-20,1,-73,20,75,-46,"minecraft:air");
+function* buildTownGableEndGen(d,centerX,z,baseY,halfWidth,material,pitch=1){
+  for(let rise=0;rise<=Math.floor(halfWidth/pitch);rise++){
+    const span=halfWidth-rise*pitch;
+    for(let x=centerX-span;x<=centerX+span;x++)
+      townSetBlock(d,x,baseY+rise,z,material);
+    if(rise%4===0)yield;
+  }
+}
+function* buildMarketHouseGen(d,cx,cz,upper,roofStair,roofBlock){
+  const x1=cx-4,x2=cx+4,z1=cz-4,z2=cz+4;
   yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:stone_bricks");
-
-  // Foundation and brick cloth hall, with dressed sandstone quoins and string courses.
   for(let x=x1;x<=x2;x++)for(let z=z1;z<=z2;z++){
     const edge=x===x1||x===x2||z===z1||z===z2;
-    if(!edge)continue;
-    for(let y=1;y<=9;y++){
-      const corner=(x===x1||x===x2)&&(z===z1||z===z2);
-      const base=y<=2;
-      const band=y===4||y===8;
-      townSetBlock(d,x,y,z,corner||base||band?"minecraft:smooth_sandstone":"minecraft:bricks");
+    if(edge)for(let y=1;y<=5;y++)townSetBlock(d,x,y,z,"minecraft:stone_bricks");
+    if(edge)for(let y=6;y<=9;y++){
+      const frame=y===6||y===9||x===x1||x===x2||
+        ((z===z1||z===z2)&&(x-x1)%3===0);
+      townSetBlock(d,x,y,z,frame?"minecraft:dark_oak_log":upper);
     }
   }
-  // Cut-stone quoins at all four corners.
-  for(const [cx,cz] of [[x1,z1],[x1,z2],[x2,z1],[x2,z2]]){
-    for(let y=1;y<=10;y++){
-      townSetBlock(d,cx,y,cz,y%3===0?"minecraft:chiseled_sandstone":"minecraft:cut_sandstone");
-    }
+  for(const x of [cx-3,cx,cx+3]){
+    townSetBlock(d,x,6,z1,"minecraft:dark_oak_log");
+    townSetBlock(d,x,9,z1,"minecraft:dark_oak_log");
+    for(let y=7;y<=8;y++)townSetBlock(d,x,y,z1,"minecraft:dark_oak_log");
+    for(let y=7;y<=8;y++)townSetBlock(d,x,y,z1,"minecraft:glass_pane");
   }
-
-  // Market arcade: deep arches on the south-facing long hall frontage.
-  for(const cx of [-13,-7,-1,5,11]){
-    for(let y=1;y<=6;y++){
-      townSetBlock(d,cx-2,y,z2,"minecraft:air");
-      townSetBlock(d,cx+2,y,z2,"minecraft:air");
-      townSetBlock(d,cx-2,y,z2-1,"minecraft:cut_sandstone");
-      townSetBlock(d,cx+2,y,z2-1,"minecraft:cut_sandstone");
-    }
-    for(let dx=-2;dx<=2;dx++){
-      townSetBlock(d,cx+dx,7,z2,"minecraft:cut_sandstone");
-      townSetStair(d,cx+dx,7,z2-1,"minecraft:sandstone_stairs",dx<0?"east":"west",true);
-    }
-    townSetBlock(d,cx,1,z2,"minecraft:polished_andesite");
-  }
-
-  // Tall mullioned windows and stone drip moulds on the other elevations.
-  for(const z of [z1+4,z1+10,z1+16,z2-4,z2-10,z2-16]){
-    for(let y=3;y<=7;y++){
-      townSetBlock(d,x1,y,z,"minecraft:glass_pane");
-      townSetBlock(d,x2,y,z,"minecraft:glass_pane");
-    }
-    townSetBlock(d,x1,8,z,"minecraft:smooth_sandstone");
-    townSetBlock(d,x2,8,z,"minecraft:smooth_sandstone");
-  }
-  for(const x of [-12,-6,0,6,12]){
-    for(let y=3;y<=7;y++)townSetBlock(d,x,y,z1,"minecraft:glass_pane");
-    townSetBlock(d,x,8,z1,"minecraft:smooth_sandstone");
-  }
-
-  // Two dormers on the steep slate roof.
-  yield* buildTownGableRoofGen(d,x1+1,z1+1,x2-1,z2-1,10,"minecraft:deepslate_tile_stairs","minecraft:deepslate_tiles");
-  for(const z of [z1+5,z2-5]){
-    for(let k=0;k<=4;k++){
-      for(let x=-4+k;x<=4-k;x++){
-        townSetBlock(d,x,10+k,z,"minecraft:bricks");
-        if(k===0||Math.abs(x)===4-k)townSetBlock(d,x,10+k,z,"minecraft:cut_sandstone");
-      }
-    }
-    for(let y=11;y<=13;y++)townSetBlock(d,0,y,z,"minecraft:glass_pane");
-    townSetBlock(d,0,14,z,"minecraft:cut_sandstone");
-  }
-
-  // Raised Flemish stepped gables at both ends of the hall.
-  for(const z of [z1,z2]){
-    for(let k=0;k<=6;k++){
-      const half=7-k;
-      for(let x=-half;x<=half;x++){
-        const edge=Math.abs(x)===half||k===0||k===6;
-        townSetBlock(d,x,10+k,z,edge?"minecraft:cut_sandstone":"minecraft:bricks");
-      }
-      if(k<6)yield;
-    }
-    townSetBlock(d,0,17,z,"minecraft:chiseled_sandstone");
-  }
-
-  // Tower footprint sits within the hall footprint. Its stages total 74 blocks.
-  const tx1=-6,tx2=6,tz1=-66,tz2=-54;
-  // Lower stage: massive brick shaft with stone corner quoins and a deep portal.
-  for(let y=1;y<=19;y++){
-    for(let x=tx1;x<=tx2;x++)for(let z=tz1;z<=tz2;z++){
-      const edge=x===tx1||x===tx2||z===tz1||z===tz2;
-      const corner=(x===tx1||x===tx2)&&(z===tz1||z===tz2);
-      townSetBlock(d,x,y,z,edge?(corner?"minecraft:cut_sandstone":"minecraft:bricks"):"minecraft:air");
-    }
-    if(y%3===0)yield;
-  }
-  for(const y of [5,10,15,19]){
-    for(let x=tx1-1;x<=tx2+1;x++)for(let z=tz1-1;z<=tz2+1;z++)
-      if(x===tx1-1||x===tx2+1||z===tz1-1||z===tz2+1)
-        townSetBlock(d,x,y,z,"minecraft:smooth_sandstone");
-  }
-
-  // Deep recessed portal on the south face, framed by layered sandstone arches.
-  for(let y=1;y<=9;y++)for(let x=-3;x<=3;x++)townSetBlock(d,x,y,tz2,"minecraft:air");
-  for(let depth=0;depth<=3;depth++){
-    for(let y=1;y<=10;y++){
-      townSetBlock(d,-4,y,tz2-depth,"minecraft:cut_sandstone");
-      townSetBlock(d,4,y,tz2-depth,"minecraft:cut_sandstone");
-    }
-    for(let x=-4;x<=4;x++)townSetBlock(d,x,10,tz2-depth,"minecraft:smooth_sandstone");
-  }
-  for(let y=1;y<=8;y++){
-    townSetBlock(d,-3,y,tz2-1,"minecraft:dark_oak_planks");
-    townSetBlock(d,3,y,tz2-1,"minecraft:dark_oak_planks");
-  }
-  for(const x of [-5,5])for(let y=1;y<=12;y++)
-    townSetBlock(d,x,y,tz2+1,y%3===0?"minecraft:chiseled_sandstone":"minecraft:cut_sandstone");
-
-  // Clasping buttresses rise in stepped offsets and finish as four corner pinnacles.
-  for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
-    const bx=sx<0?tx1-1:tx2+1,bz=sz<0?tz1-1:tz2+1;
-    for(let y=1;y<=25;y++){
-      const inset=y<9?0:y<17?1:2;
-      for(let dx=0;dx<=inset;dx++)for(let dz=0;dz<=inset;dz++){
-        const px=bx+sx*dx,pz=bz+sz*dz;
-        townSetBlock(d,px,y,pz,y%5===0?"minecraft:chiseled_sandstone":"minecraft:cut_sandstone");
-      }
-      if(y%5===0)yield;
-    }
-    for(let y=26;y<=30;y++)townSetBlock(d,bx,y,bz,"minecraft:sandstone_wall");
-    townSetBlock(d,bx,31,bz,"minecraft:lightning_rod");
-  }
-
-  // First offset and middle tower stage, with pronounced sandstone cornice.
-  for(let y=20;y<=31;y++){
-    const inset=y>=28?1:0;
-    for(let x=tx1+inset;x<=tx2-inset;x++)for(let z=tz1+inset;z<=tz2-inset;z++){
-      const edge=x===tx1+inset||x===tx2-inset||z===tz1+inset||z===tz2-inset;
-      townSetBlock(d,x,y,z,edge?(y===20||y===31?"minecraft:smooth_sandstone":"minecraft:bricks"):"minecraft:air");
-    }
-    if(y%3===0)yield;
-  }
-
-  // Four circular blue-and-gold clock faces with blackstone hubs and gold hands.
-  for(const side of ["north","south","east","west"]){
-    for(let a=-5;a<=5;a++)for(let b=-5;b<=5;b++){
-      const r=Math.sqrt(a*a+b*b);
-      if(r>5)continue;
-      const ring=r>=4.35;
-      let x,y=26,z;
-      if(side==="north"||side==="south"){x=a;y=26+b;z=side==="north"?tz1-1:tz2+1;}
-      else{x=side==="west"?tx1-1:tx2+1;y=26+b;z=-60+a;}
-      townSetBlock(d,x,y,z,ring?"minecraft:gold_block":"minecraft:lapis_block");
-    }
-    let hx=0,hz=0;
-    if(side==="north"||side==="south")hz=side==="north"?tz1-2:tz2+2;
-    else{hx=side==="west"?tx1-2:tx2+2;hz=-60;}
-    townSetBlock(d,hx,26,hz,"minecraft:polished_blackstone_bricks");
-    for(let n=1;n<=3;n++){
-      if(side==="north"||side==="south")townSetBlock(d,hx+n,26+n,hz,"minecraft:gold_block");
-      else townSetBlock(d,hx,26+n,hz,"minecraft:gold_block");
-    }
-  }
-  for(let x=tx1-1;x<=tx2+1;x++)for(let z=tz1-1;z<=tz2+1;z++)
-    if(x===tx1-1||x===tx2+1||z===tz1-1||z===tz2+1)
-      townSetBlock(d,x,32,z,"minecraft:cut_sandstone");
-
-  // Bell chamber: traceried sandstone openings and dark-oak louvres.
-  for(let y=33;y<=48;y++){
-    for(let x=tx1;x<=tx2;x++)for(let z=tz1;z<=tz2;z++){
-      const edge=x===tx1||x===tx2||z===tz1||z===tz2;
-      const corner=(x===tx1||x===tx2)&&(z===tz1||z===tz2);
-      let block=edge?(corner?"minecraft:cut_sandstone":"minecraft:sandstone"):"minecraft:air";
-      const opening=y>=37&&y<=45&&((x===tx1||x===tx2)?Math.abs(z+60)<=2:Math.abs(x)<=2);
-      if(opening)block="minecraft:air";
-      townSetBlock(d,x,y,z,block);
-    }
-    if(y%3===0)yield;
-  }
-  for(const side of ["north","south","east","west"]){
-    for(let y=37;y<=45;y++){
-      for(let n=-2;n<=2;n++){
-        let x,z;
-        if(side==="north"||side==="south"){x=n;z=side==="north"?tz1:tz2;}
-        else{x=side==="west"?tx1:tx2;z=-60+n;}
-        if(Math.abs(n)===2||y===37||y===45)townSetBlock(d,x,y,z,"minecraft:sandstone_wall");
-        else townSetBlock(d,x,y,z,"minecraft:dark_oak_trapdoor");
-      }
-    }
-  }
-  // Interior oak bell frame and two bells.
-  for(const x of [-3,3])for(const z of [-63,-57])for(let y=38;y<=46;y++)
-    townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
-  for(const [x,z] of [[-1,-60],[1,-60]])townSetBlock(d,x,42,z,"minecraft:bell");
-
-  // Corbel table and balustrade above the bell chamber.
-  for(let x=tx1-1;x<=tx2+1;x++)for(let z=tz1-1;z<=tz2+1;z++){
-    townSetBlock(d,x,49,z,"minecraft:cut_sandstone");
-    if(x===tx1-1||x===tx2+1||z===tz1-1||z===tz2+1)
-      townSetBlock(d,x,50,z,"minecraft:sandstone_wall");
-  }
-
-  // Sandstone octagon with lancet-like narrow openings.
-  for(let y=51;y<=59;y++){
-    const inset=y<=55?0:Math.floor((y-55)/2);
-    for(let x=tx1+inset;x<=tx2-inset;x++)for(let z=tz1+inset;z<=tz2-inset;z++){
-      const corner=(x===tx1+inset||x===tx2-inset)&&(z===tz1+inset||z===tz2-inset);
-      const edge=x===tx1+inset||x===tx2-inset||z===tz1+inset||z===tz2-inset;
-      if(edge&&!corner){
-        const slit=(x===0||z===-60)&&y>=54&&y<=58;
-        townSetBlock(d,x,y,z,slit?"minecraft:air":"minecraft:sandstone");
-      }
-    }
-    if(y%3===0)yield;
-  }
-
-  // Four corner turrets with slender oxidised-copper needle spires.
-  for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
-    const bx=sx<0?tx1-2:tx2+2,bz=sz<0?tz1-2:tz2+2;
-    for(let y=51;y<=65;y++){
-      const radius=y<59?1:0;
-      for(let dx=-radius;dx<=radius;dx++)for(let dz=-radius;dz<=radius;dz++){
-        if(Math.abs(dx)+Math.abs(dz)<=radius+1)
-          townSetBlock(d,bx+dx,y,bz+dz,y%2===0?"minecraft:oxidized_cut_copper":"minecraft:weathered_cut_copper");
-      }
-    }
-    for(let y=66;y<=70;y++)townSetBlock(d,bx,y,bz,"minecraft:deepslate_tile_stairs");
-    townSetBlock(d,bx,71,bz,"minecraft:lightning_rod");
-  }
-
-  // Green copper crown: corbelled bell roof, open lantern, needle and gilded orb.
-  for(let y=60;y<=69;y++){
-    const radius=Math.max(1,6-Math.floor((y-60)/2));
-    for(let dx=-radius;dx<=radius;dx++)for(let dz=-radius;dz<=radius;dz++){
-      if(Math.max(Math.abs(dx),Math.abs(dz))===radius)
-        townSetBlock(d,dx,y,-60+dz,y%2===0?"minecraft:oxidized_cut_copper":"minecraft:weathered_cut_copper");
-    }
-    if(y===62||y===66){
-      for(let dx=-radius;dx<=radius;dx++){
-        townSetBlock(d,dx,y,-60-radius,"minecraft:oxidized_copper");
-        townSetBlock(d,dx,y,-60+radius,"minecraft:oxidized_copper");
-      }
-      for(let dz=-radius+1;dz<radius;dz++){
-        townSetBlock(d,-radius,y,-60+dz,"minecraft:oxidized_copper");
-        townSetBlock(d,radius,y,-60+dz,"minecraft:oxidized_copper");
-      }
-    }
-  }
-  for(const x of [-2,2])for(const z of [-62,-58])for(let y=68;y<=71;y++)
-    townSetBlock(d,x,y,z,"minecraft:oxidized_cut_copper");
-  for(let y=70;y<=72;y++)townSetBlock(d,0,y,-60,"minecraft:oxidized_copper");
-  townSetBlock(d,0,73,-60,"minecraft:gold_block");
-  townSetBlock(d,0,74,-60,"minecraft:lightning_rod");
-
-  // Lanterns at the deep portal.
-  for(const x of [-5,5]){
-    townSetBlock(d,x,4,tz2+2,"minecraft:chain");
-    townSetBlock(d,x,3,tz2+2,"minecraft:lantern");
-  }
+  for(const z of [cz-3,cz+3])for(const y of [6,9])townSetBlock(d,cx,y,z,"minecraft:dark_oak_log");
+  for(let y=1;y<=3;y++)townSetBlock(d,cx,y,z2,"minecraft:air");
+  townSetBlock(d,cx,4,z2,"minecraft:dark_oak_fence");
+  yield* buildTownGableRoofGen(d,x1+1,z1+1,x2-1,z2-1,10,roofStair,roofBlock);
+  yield* buildTownGableEndGen(d,cx,z1,10,3,upper);
+  yield* buildTownGableEndGen(d,cx,z2,10,3,upper);
+  for(const x of [x1,x2])for(const z of [z1,z2])
+    for(let y=1;y<=9;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
 }
-function* buildGreatHallGen(d){
-  // Olivares Builds: Tudor brick great hall, traceried windows, buttresses and solar wing.
-  const x1=31,x2=73,z1=-49,z2=-22;
-  yield* townFillGen(d,29,1,-52,75,39,-19,"minecraft:air");
-  yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:polished_tuff");
-  for(let x=x1;x<=x2;x++)for(let z=z1;z<=z2;z++){
-    const edge=x===x1||x===x2||z===z1||z===z2;
-    if(edge)for(let y=1;y<=11;y++){
-      const corner=(x===x1||x===x2)&&(z===z1||z===z2);
-      townSetBlock(d,x,y,z,corner||y===1||y===6?"minecraft:smooth_sandstone":"minecraft:mud_bricks");
-    }
+function* buildMarketStallGen(d,cx,cz,colorA,colorB){
+  for(const dx of [-2,2])for(const dz of [-1,1]){
+    for(let y=1;y<=4;y++)townSetBlock(d,cx+dx,y,cz+dz,"minecraft:dark_oak_fence");
   }
-  for(const x of [36,43,50,57,64,70]){
-    for(let y=2;y<=10;y++)townSetBlock(d,x,y,z1,"minecraft:smooth_sandstone");
-    for(let y=4;y<=9;y++){townSetBlock(d,x-1,y,z1,"minecraft:glass_pane");townSetBlock(d,x+1,y,z1,"minecraft:glass_pane");}
-    townSetBlock(d,x,10,z1,"minecraft:sandstone_wall");
-    for(const y of [3,7,11])townSetBlock(d,x,y,z1,"minecraft:sandstone");
-  }
-  // Stepped buttresses that rise into pinnacles.
-  for(const x of [34,42,50,58,66,70])for(const z of [z1-1,z2+1]){
-    for(let y=1;y<=13;y++)townSetBlock(d,x,y,z,y%4===0?"minecraft:chiseled_sandstone":"minecraft:cut_sandstone");
-    townSetBlock(d,x,14,z,"minecraft:sandstone_wall");
-  }
-  // Porch tower with battlemented parapet.
-  for(let y=1;y<=17;y++){
-    for(let x=58;x<=69;x++)for(let z=-28;z<=-20;z++){
-      const edge=x===58||x===69||z===-28||z===-20;
-      townSetBlock(d,x,y,z,edge?"minecraft:mud_bricks":"minecraft:air");
-    }
-    if(y%4===0)yield;
-  }
-  for(let x=57;x<=70;x++)for(let z=-29;z<=-19;z++)
-    if(x===57||x===70||z===-29||z===-19)townSetBlock(d,x,18,z,"minecraft:stone_brick_wall");
-  yield* buildTownGableRoofGen(d,x1+1,z1+1,x2-1,z2-1,12,"minecraft:deepslate_tile_stairs","minecraft:deepslate_tiles");
-  // Exposed oak hammer-beam trusses inside the hall.
-  for(let z=z1+3;z<=z2-3;z+=5){
-    for(let x=x1+2;x<=x2-2;x+=2)townSetBlock(d,x,11,z,"minecraft:dark_oak_log");
-    for(const x of [x1+3,x2-3])townSetStair(d,x,10,z,"minecraft:dark_oak_stairs",x<x2/2?"east":"west",true);
-  }
-  // Solar wing and tall chimney.
-  for(let x=34;x<=47;x++)for(let z=-30;z<=-21;z++){
-    const edge=x===34||x===47||z===-30||z===-21;
-    if(edge)for(let y=1;y<=14;y++)townSetBlock(d,x,y,z,"minecraft:smooth_sandstone");
-  }
-  for(let y=15;y<=23;y++)townSetBlock(d,44,y,-24,"minecraft:bricks");
-  townSetBlock(d,44,24,-24,"minecraft:campfire");
+  // Counter stays on the front edge so a vendor can stand safely in the centre.
+  for(let dx=-2;dx<=2;dx++)townSetBlock(d,cx+dx,2,cz+1,"minecraft:spruce_planks");
+  for(let dx=-2;dx<=2;dx++)for(let dz=-1;dz<=1;dz++)
+    townSetBlock(d,cx+dx,5,cz+dz,(dx+2)%2===0?colorA:colorB);
+  for(const dx of [-2,2])townSetBlock(d,cx+dx,3,cz+1,"minecraft:barrel");
+  townSetBlock(d,cx,4,cz,"minecraft:lantern");
+  yield;
 }
-function* buildManorHouseGen(d){
-  // Olivares Builds: H-plan honey-stone manor with bay windows, turret and chimneys.
-  const x1=-82,x2=-43,z1=-49,z2=-23;
-  yield* townFillGen(d,-84,1,-51,-41,32,-21,"minecraft:air");
+function* buildTownMarketSquareGen(d){
+  // Market Square: four coloured timber houses, six striped stalls and the enlarged round fountain.
+  yield* buildTownFountainGen(d);
+  yield* buildMarketHouseGen(d,-14,-11,"minecraft:white_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,14,-11,"minecraft:yellow_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,-14,11,"minecraft:light_blue_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,14,11,"minecraft:pink_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  for(const p of [[-7,-16],[7,-16],[-7,16],[7,16],[-19,0],[19,0]])
+    yield* buildMarketStallGen(d,p[0],p[1],"minecraft:red_wool","minecraft:white_wool");
+}
+function* buildTownGuildhallGen(d){
+  // Guildhall: open stone market arcade, jettied timber hall, copper roof and clock turret.
+  const cx=45,cz=-43,x1=cx-14,x2=cx+14,z1=cz-7,z2=cz+7;
   yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:stone_bricks");
-  const wings=[[-82,-68],[-57,-43]];
-  for(const wing of wings){
-    for(let x=wing[0];x<=wing[1];x++)for(let z=z1;z<=z2;z++){
-      const edge=x===wing[0]||x===wing[1]||z===z1||z===z2;
-      if(edge)for(let y=1;y<=15;y++){
-        const trim=y===1||y===8||x===wing[0]||x===wing[1];
-        townSetBlock(d,x,y,z,trim?"minecraft:smooth_sandstone":"minecraft:sandstone");
-      }
+  for(const x of [cx-12,cx-6,cx,cx+6,cx+12]){
+    for(const z of [z1+1,z2-1])for(let y=1;y<=7;y++)
+      townSetBlock(d,x,y,z,y===1||y===7?"minecraft:polished_andesite":"minecraft:stone_brick_wall");
+  }
+  for(const z of [z1+1,z2-1])for(let x=x1+1;x<=x2-1;x++)
+    if((x-cx)%3===0)townSetBlock(d,x,7,z,"minecraft:stone_bricks");
+  // Upper floor projects over the arcade on corbels.
+  yield* townFillGen(d,x1-1,8,z1-1,x2+1,8,z2+1,"minecraft:dark_oak_planks");
+  for(let x=x1-1;x<=x2+1;x++)for(let z=z1-1;z<=z2+1;z++){
+    const edge=x===x1-1||x===x2+1||z===z1-1||z===z2+1;
+    if(edge)for(let y=9;y<=15;y++)
+      townSetBlock(d,x,y,z,(y===9||y===15||x===x1-1||x===x2+1)?"minecraft:dark_oak_log":"minecraft:smooth_sandstone");
+  }
+  for(const x of [cx-10,cx-5,cx,cx+5,cx+10]){
+    for(let y=10;y<=13;y++)townSetBlock(d,x,y,z2+1,"minecraft:glass_pane");
+    townSetBlock(d,x,14,z2+1,"minecraft:dark_oak_slab");
+  }
+  for(const x of [x1-1,x2+1])for(const z of [z1-1,z2+1])
+    for(let y=9;y<=15;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
+  yield* buildTownGableRoofGen(d,cx-12,z1,cx+12,z2,16,"minecraft:oxidized_cut_copper_stairs","minecraft:oxidized_cut_copper");
+  yield* buildTownGableEndGen(d,cx,z1,16,12,"minecraft:smooth_sandstone");
+  yield* buildTownGableEndGen(d,cx,z2,16,12,"minecraft:smooth_sandstone");
+  // Four-sided clock turret, fully capped copper spire and gilded finial.
+  for(let y=29;y<=36;y++)for(let x=cx-2;x<=cx+2;x++)for(let z=cz-2;z<=cz+2;z++){
+    const edge=x===cx-2||x===cx+2||z===cz-2||z===cz+2;
+    townSetBlock(d,x,y,z,edge?"minecraft:oxidized_cut_copper":"minecraft:air");
+  }
+  for(const side of ["north","south","east","west"]){
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+      if(Math.sqrt(a*a+b*b)>2)continue;
+      const x=side==="north"||side==="south"?cx+a:(side==="west"?cx-3:cx+3);
+      const z=side==="north"?cz-3:side==="south"?cz+3:cz+a;
+      townSetBlock(d,x,34+b,z,Math.sqrt(a*a+b*b)>=1.6?"minecraft:gold_block":"minecraft:light_blue_stained_glass");
+    }
+    if(side==="north"||side==="south"){
+      const z=side==="north"?cz-4:cz+4;
+      townSetBlock(d,cx,34,z,"minecraft:polished_blackstone_bricks");
+      townSetBlock(d,cx+1,35,z,"minecraft:gold_block");
+    }else{
+      const x=side==="west"?cx-4:cx+4;
+      townSetBlock(d,x,34,cz,"minecraft:polished_blackstone_bricks");
+      townSetBlock(d,x,35,cz+1,"minecraft:gold_block");
     }
   }
-  // Cross-wing connector and two-storey porch.
-  for(let x=-68;x<=-57;x++)for(let z=-43;z<=-29;z++){
-    const edge=x===-68||x===-57||z===-43||z===-29;
-    if(edge)for(let y=1;y<=13;y++)townSetBlock(d,x,y,z,"minecraft:sandstone");
+  for(let y=37;y<=40;y++){
+    const r=40-y;
+    for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++)
+      townSetBlock(d,cx+dx,y,cz+dz,"minecraft:oxidized_cut_copper");
   }
-  for(let y=1;y<=18;y++)for(let z=-42;z<=-36;z++){
-    townSetBlock(d,-62,y,z,(y===1||y===18||z===-42||z===-36)?"minecraft:cut_sandstone":"minecraft:air");
-  }
-  // Mullioned windows and projecting bay windows.
-  for(const x of [-78,-74,-70,-54,-50,-46])for(let y=4;y<=12;y++){
-    townSetBlock(d,x,y,z1,"minecraft:glass_pane");
-    townSetBlock(d,x,y,z2,"minecraft:glass_pane");
-  }
-  for(const x of [-79,-78,-77,-55,-54,-53])for(let z=-38;z<=-34;z++)
-    townSetBlock(d,x,9,z,"minecraft:cut_sandstone");
-  // Round stair turret.
-  for(let y=1;y<=24;y++){
-    for(const [dx,dz] of [[0,-3],[2,-2],[3,0],[2,2],[0,3],[-2,2],[-3,0],[-2,-2]])
-      townSetBlock(d,-62+dx,y,-35+dz,"minecraft:smooth_sandstone");
-    if(y%4===0)yield;
-  }
-  for(let y=20;y<=28;y++)townSetBlock(d,-62,y,-35,"minecraft:deepslate_tile_stairs");
-  // Stone-slate roofs and chimney stacks.
-  for(const cx of [-75,-50]){
-    yield* buildTownGableRoofGen(d,cx-7,-51,cx+7,-21,16,"minecraft:stone_brick_stairs","minecraft:stone_bricks");
-    for(let y=16;y<=25;y++)townSetBlock(d,cx,y,-25,"minecraft:bricks");
-    townSetBlock(d,cx,26,-25,"minecraft:campfire");
-  }
+  townSetBlock(d,cx,41,cz,"minecraft:gold_block");
+  townSetBlock(d,cx,42,cz,"minecraft:lightning_rod");
+  for(const x of [x1+2,x2-2])for(const z of [z1+2,z2-2])
+    townSetBlock(d,x,8,z,"minecraft:lantern");
 }
-function* buildNobleHouseGen(d){
-  // Olivares Builds: grey stone base, jettied timber floors, twin gables and stair turret.
-  const x1=42,x2=68,z1=8,z2=30;
-  yield* townFillGen(d,40,1,6,70,48,33,"minecraft:air");
-  yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:polished_andesite");
+function* buildTownTavernGen(d){
+  // Corner Tavern: rubble-stone ground floor, two jettied timber storeys, complete cross-gabled roofs.
+  const x1=-82,x2=-52,z1=-49,z2=-30;
+  yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:cobblestone");
   for(let x=x1;x<=x2;x++)for(let z=z1;z<=z2;z++){
     const edge=x===x1||x===x2||z===z1||z===z2;
     if(edge)for(let y=1;y<=8;y++){
-      townSetBlock(d,x,y,z,"minecraft:stone_bricks");
-      if(y===4)townSetBlock(d,x,y,z,"minecraft:polished_andesite");
+      const trim=(x===x1||x===x2)&&(z===z1||z===z2);
+      townSetBlock(d,x,y,z,trim?"minecraft:polished_andesite":"minecraft:cobblestone");
     }
   }
-  // Round carriage arch.
-  for(let y=1;y<=6;y++)for(let x=53;x<=57;x++)townSetBlock(d,x,y,z2,"minecraft:air");
-  for(let x=52;x<=58;x++)townSetBlock(d,x,7,z2,"minecraft:stone_brick_stairs");
-  // Two jettied half-timbered floors.
-  for(const y of [9,18]){
-    yield* townFillGen(d,x1-1,y,z1-1,x2+1,y,z2+1,"minecraft:dark_oak_planks");
-    for(let x=x1-1;x<=x2+1;x++)for(let z=z1-1;z<=z2+1;z++){
-      const edge=x===x1-1||x===x2+1||z===z1-1||z===z2+1;
-      if(edge)for(let h=1;h<=8;h++){
-        const cross=(h===2||h===6)&&((x+z)%2===0);
-        townSetBlock(d,x,y+h,z,cross?"minecraft:dark_oak_log":(h===1||h===8?"minecraft:dark_oak_log":"minecraft:calcite"));
-      }
+  for(let y=1;y<=5;y++)for(let x=-70;x<=-64;x++)townSetBlock(d,x,y,z2,"minecraft:air");
+  for(let y=1;y<=6;y++)for(let x=-71;x<=-63;x++)townSetBlock(d,x,y,z2+1,"minecraft:air");
+  // First jetty and upper timber floor.
+  yield* townFillGen(d,x1-1,9,z1-1,x2+1,9,z2+1,"minecraft:dark_oak_planks");
+  for(let x=x1-1;x<=x2+1;x++)for(let z=z1-1;z<=z2+1;z++){
+    const edge=x===x1-1||x===x2+1||z===z1-1||z===z2+1;
+    if(edge)for(let y=10;y<=16;y++){
+      const timber=y===10||y===16||x===x1-1||x===x2+1||
+        ((z===z1-1||z===z2+1)&&(x-(x1-1))%4===0);
+      townSetBlock(d,x,y,z,timber?"minecraft:dark_oak_log":"minecraft:calcite");
     }
-    for(let x=x1+2;x<=x2-2;x+=5)for(let h=3;h<=6;h++)townSetBlock(d,x,y+h,z2+1,"minecraft:glass_pane");
   }
-  // Octagonal stair turret and twin roof gables.
-  for(let y=1;y<=32;y++)for(const [dx,dz] of [[0,-4],[3,-3],[4,0],[3,3],[0,4],[-3,3],[-4,0],[-3,-3]])
-    townSetBlock(d,44+dx,y,19+dz,y<=8?"minecraft:stone_bricks":"minecraft:dark_oak_log");
-  for(const cx of [49,62]){
-    for(let k=0;k<=7;k++){
-      for(let x=cx-5+k;x<=cx+5-k;x++){
-        townSetBlock(d,x,27+k,z1-1,"minecraft:deepslate_tiles");
-        townSetBlock(d,x,27+k,z2+1,"minecraft:deepslate_tiles");
-      }
-      yield;
-    }
-    townSetBlock(d,cx,35,z1-1,"minecraft:lightning_rod");
-    townSetBlock(d,cx,35,z2+1,"minecraft:lightning_rod");
-  }
-  for(let y=28;y<=36;y++)townSetBlock(d,44,y,19,"minecraft:deepslate_tile_stairs");
-}
-function* buildTitheBarnGen(d){
-  // Olivares Builds: 49 x 24 rubble-stone tithe barn with buttresses and oak aisle frame.
-  const x1=31,x2=79,z1=38,z2=62;
-  yield* townFillGen(d,29,1,35,81,32,65,"minecraft:air");
-  yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:stone");
+  for(const x of [-77,-72,-67,-62,-57])for(let y=11;y<=14;y++)
+    townSetBlock(d,x,y,z2+1,"minecraft:glass_pane");
+  // Second jetty and upper gable storey.
+  yield* townFillGen(d,x1,17,z1,x2,17,z2,"minecraft:dark_oak_planks");
   for(let x=x1;x<=x2;x++)for(let z=z1;z<=z2;z++){
     const edge=x===x1||x===x2||z===z1||z===z2;
-    if(edge)for(let y=1;y<=13;y++){
-      const trim=y===1||y===13;
-      townSetBlock(d,x,y,z,trim?"minecraft:stone_bricks":"minecraft:cobblestone");
+    if(edge)for(let y=18;y<=22;y++)
+      townSetBlock(d,x,y,z,(y===18||y===22||x===x1||x===x2)?"minecraft:dark_oak_log":"minecraft:white_terracotta");
+  }
+  for(const x of [-76,-68,-60,-54])for(let y=19;y<=21;y++)
+    townSetBlock(d,x,y,z2,"minecraft:glass_pane");
+  // Main roof: full red-tile slopes, sealed ridge and closed gable ends.
+  yield* buildTownGableRoofGen(d,-79,z1+1,-55,z2-1,18,"minecraft:brick_stairs","minecraft:bricks",2);
+  yield* buildTownGableEndGen(d,-67,z1,18,12,"minecraft:white_terracotta",2);
+  yield* buildTownGableEndGen(d,-67,z2,18,12,"minecraft:white_terracotta",2);
+  // Corner turret, slate cone and two chimney stacks.
+  for(let y=1;y<=22;y++)for(const [dx,dz] of [[0,-3],[2,-2],[3,0],[2,2],[0,3],[-2,2],[-3,0],[-2,-2]])
+    townSetBlock(d,-55+dx,y,-46+dz,"minecraft:polished_andesite");
+  for(let y=23;y<=27;y++){
+    const r=28-y;
+    for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++)
+      townSetBlock(d,-55+dx,y,-46+dz,"minecraft:deepslate_tiles");
+  }
+  townSetBlock(d,-55,28,-46,"minecraft:lightning_rod");
+  for(const [cx,cz] of [[-76,-33],[-59,-33]]){
+    for(let y=20;y<=27;y++)townSetBlock(d,cx,y,cz,"minecraft:bricks");
+    townSetBlock(d,cx,28,cz,"minecraft:campfire");
+  }
+}
+function* buildTownBakeryGen(d){
+  // Bakery: stone shop, projecting cake window, white timber upper floor, complete red roof and oven tower.
+  const x1=43,x2=63,z1=3,z2=21,cx=53;
+  yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:stone_bricks");
+  for(let x=x1;x<=x2;x++)for(let z=z1;z<=z2;z++){
+    const edge=x===x1||x===x2||z===z1||z===z2;
+    if(edge)for(let y=1;y<=7;y++)
+      townSetBlock(d,x,y,z,(y===1||y===7)?"minecraft:polished_andesite":"minecraft:stone_bricks");
+  }
+  // Front entrance and projecting display bay.
+  for(let y=1;y<=5;y++)townSetBlock(d,cx,y,z1,"minecraft:air");
+  for(let x=47;x<=51;x++)for(let y=3;y<=6;y++)townSetBlock(d,x,y,z1-1,"minecraft:glass_pane");
+  for(let x=46;x<=52;x++)townSetBlock(d,x,2,z1-1,"minecraft:polished_andesite");
+  for(let x=46;x<=52;x++)townSetBlock(d,x,7,z1-1,"minecraft:stone_brick_stairs");
+  // Jettied upper storey.
+  yield* townFillGen(d,x1-1,8,z1-1,x2+1,8,z2+1,"minecraft:dark_oak_planks");
+  for(let x=x1-1;x<=x2+1;x++)for(let z=z1-1;z<=z2+1;z++){
+    const edge=x===x1-1||x===x2+1||z===z1-1||z===z2+1;
+    if(edge)for(let y=9;y<=14;y++){
+      const frame=y===9||y===14||x===x1-1||x===x2+1||
+        ((z===z1-1||z===z2+1)&&(x-(x1-1))%4===0);
+      townSetBlock(d,x,y,z,frame?"minecraft:spruce_log":"minecraft:calcite");
     }
   }
-  // Stepped buttresses at each roof truss.
-  for(let x=x1+3;x<=x2-3;x+=7)for(const z of [z1-1,z2+1]){
-    for(let y=1;y<=12;y++)townSetBlock(d,x,y,z,y%3===0?"minecraft:andesite":"minecraft:stone_bricks");
-    townSetBlock(d,x,13,z,"minecraft:andesite_wall");
+  for(const x of [47,52,57,61])for(let y=10;y<=12;y++)
+    townSetBlock(d,x,y,z1-1,"minecraft:glass_pane");
+  for(const x of [x1-1,x2+1])for(const z of [z1-1,z2+1])
+    for(let y=9;y<=14;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
+  // Roof courses and closed gables.
+  yield* buildTownGableRoofGen(d,45,z1+1,61,z2-1,14,"minecraft:mangrove_stairs","minecraft:mangrove_planks");
+  yield* buildTownGableEndGen(d,cx,z1,14,8,"minecraft:white_terracotta");
+  yield* buildTownGableEndGen(d,cx,z2,14,8,"minecraft:white_terracotta");
+  // Brick oven tower behind the shop, with a glowing mouth and a complete cap.
+  for(let x=58;x<=63;x++)for(let z=22;z<=28;z++){
+    const edge=x===58||x===63||z===22||z===28;
+    if(edge)for(let y=1;y<=20;y++)townSetBlock(d,x,y,z,"minecraft:bricks");
   }
-  // Twin pointed cart porches and large wagon doors.
-  for(const cx of [43,67]){
-    for(let y=1;y<=8;y++)for(let x=cx-4;x<=cx+4;x++)
-      townSetBlock(d,x,y,z2,"minecraft:air");
-    for(let k=0;k<=5;k++)for(let x=cx-5+k;x<=cx+5-k;x++)
-      townSetBlock(d,x,8+k,z2,"minecraft:stone_bricks");
-    for(let x=cx-5;x<=cx+5;x++)townSetBlock(d,x,1,z2,"minecraft:spruce_planks");
+  for(let y=2;y<=5;y++)for(let x=59;x<=62;x++)
+    townSetBlock(d,x,y,22,"minecraft:air");
+  townSetBlock(d,60,2,22,"minecraft:magma");
+  for(let y=21;y<=23;y++)townSetBlock(d,61,y,25,"minecraft:bricks");
+  townSetBlock(d,61,24,25,"minecraft:campfire");
+  for(const x of [47,52,57]){
+    townSetBlock(d,x,0,z1-2,"minecraft:dirt");
+    townSetBlock(d,x,1,z1-2,"minecraft:poppy");
   }
-  // Great steep tiled roof and raised gables.
-  yield* buildTownGableRoofGen(d,x1+1,z1+1,x2-1,z2-1,14,"minecraft:mud_brick_stairs","minecraft:mud_bricks");
-  for(const z of [z1,z2])for(let k=0;k<=7;k++)for(let x=x1+5+k;x<=x2-5-k;x++)
-    townSetBlock(d,x,14+k,z,"minecraft:stone_bricks");
-  // Exposed oak aisled frame inside.
-  for(let x=x1+3;x<=x2-3;x+=8){
-    for(const z of [z1+3,z2-3])for(let y=1;y<=14;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
-    for(let z=z1+3;z<=z2-3;z+=2)townSetBlock(d,x,14,z,"minecraft:dark_oak_log");
+}
+function* buildTownBlacksmithGen(d){
+  // Blacksmith Forge: open tuff-and-spruce forge bay, tiled lean-to, brick hearth and jettied smith's house.
+  const x1=31,x2=61,z1=38,z2=55;
+  yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:tuff_bricks");
+  // Open forge bay on the west half: braced posts, hearth and lean-to roof.
+  for(const x of [32,38,44])for(const z of [z1+1,z2-1])
+    for(let y=1;y<=12;y++)townSetBlock(d,x,y,z,"minecraft:spruce_log");
+  for(const x of [32,38,44])for(const z of [z1+1,z2-1]){
+    for(let k=1;k<=4;k++){
+      townSetBlock(d,x+k,13,z,"minecraft:spruce_log");
+    }
   }
-  for(let z=z1+4;z<=z2-4;z+=5)for(let x=x1+4;x<=x2-4;x+=2)
-    townSetBlock(d,x,12,z,"minecraft:dark_oak_log");
+  for(let x=32;x<=44;x++)for(let z=z1+1;z<=z2-1;z++)
+    if(x===32||x===44||z===z1+1||z===z2-1)
+      townSetBlock(d,x,1,z,"minecraft:tuff_bricks");
+  // Lean-to tiled roof fully covers the open bay.
+  for(let x=32;x<=44;x++)for(let z=z1;z<=z2;z++){
+    const y=15-Math.floor((x-32)/3);
+    townSetBlock(d,x,y,z,"minecraft:polished_granite");
+    if(x%2===0)townSetStair(d,x,y,z,"minecraft:granite_stairs",x<38?"east":"west");
+  }
+  // Hearth and tall two-stage chimney.
+  for(let x=37;x<=42;x++)for(let z=43;z<=49;z++){
+    const edge=x===37||x===42||z===43||z===49;
+    if(edge)for(let y=1;y<=12;y++)townSetBlock(d,x,y,z,"minecraft:bricks");
+  }
+  for(let y=2;y<=5;y++)townSetBlock(d,39,y,43,"minecraft:air");
+  townSetBlock(d,39,2,43,"minecraft:magma");
+  for(let y=13;y<=25;y++)townSetBlock(d,40,y,46,"minecraft:bricks");
+  for(let y=26;y<=29;y++)townSetBlock(d,40,y,46,"minecraft:deepslate_bricks");
+  townSetBlock(d,40,30,46,"minecraft:campfire");
+  // Smith's house on the east half.
+  for(let x=46;x<=60;x++)for(let z=z1+1;z<=z2-1;z++){
+    const edge=x===46||x===60||z===z1+1||z===z2-1;
+    if(edge)for(let y=1;y<=8;y++)
+      townSetBlock(d,x,y,z,(y===1||y===8)?"minecraft:chiseled_tuff_bricks":"minecraft:tuff_bricks");
+  }
+  for(let y=1;y<=5;y++)townSetBlock(d,53,y,z2-1,"minecraft:air");
+  for(let y=1;y<=5;y++)townSetBlock(d,60,y,52,"minecraft:air");
+  yield* townFillGen(d,45,9,z1,61,9,z2,"minecraft:spruce_planks");
+  for(let x=45;x<=61;x++)for(let z=z1;z<=z2;z++){
+    const edge=x===45||x===61||z===z1||z===z2;
+    if(edge)for(let y=10;y<=15;y++)
+      townSetBlock(d,x,y,z,(y===10||y===15||x===45||x===61)?"minecraft:stripped_spruce_log":"minecraft:white_terracotta");
+  }
+  for(const x of [48,53,58])for(let y=11;y<=13;y++)
+    townSetBlock(d,x,y,z2,"minecraft:glass_pane");
+  yield* buildTownGableRoofGen(d,47,z1+1,59,z2-1,16,"minecraft:stone_brick_stairs","minecraft:stone_bricks");
+  yield* buildTownGableEndGen(d,53,z1+1,16,6,"minecraft:white_terracotta");
+  yield* buildTownGableEndGen(d,53,z2-1,16,6,"minecraft:white_terracotta");
+  for(const x of [48,58])for(let y=22;y<=28;y++)townSetBlock(d,x,y,40,"minecraft:bricks");
+  townSetBlock(d,48,29,40,"minecraft:campfire");
+  townSetBlock(d,50,2,53,"minecraft:anvil");
 }
 function* buildTownFountainGen(d){
-  yield* townFillGen(d,-9,1,-9,9,12,9,"minecraft:air");
-  yield* townFillGen(d,-8,0,-8,8,0,8,"minecraft:polished_andesite");
-  // Continuous raised basin rim: the water channel stays enclosed on every side.
-  for(let x=-7;x<=7;x++)for(let z=-7;z<=7;z++){
-    if(Math.max(Math.abs(x),Math.abs(z))===7){
-      // The rim rises above the fountain's highest water level.
-      for(let y=1;y<=9;y++)townSetBlock(d,x,y,z,"minecraft:stone_bricks");
+  // Large circular stone basin retained as the centrepiece of the new Market Square.
+  yield* townFillGen(d,-13,1,-13,13,9,13,"minecraft:air");
+  for(let x=-12;x<=12;x++)for(let z=-12;z<=12;z++){
+    const r=Math.sqrt(x*x+z*z);
+    if(r<=12.5)townSetBlock(d,x,0,z,"minecraft:polished_andesite");
+    if(r>=10.5&&r<=11.5){
+      townSetBlock(d,x,1,z,"minecraft:stone_bricks");
+      townSetBlock(d,x,2,z,"minecraft:stone_bricks");
     }
-    if(Math.max(Math.abs(x),Math.abs(z))===6)townSetBlock(d,x,1,z,"minecraft:water");
+    if(r<=9.5)townSetBlock(d,x,1,z,"minecraft:water");
   }
-  yield* townFillGen(d,-1,2,-1,1,7,1,"minecraft:polished_andesite");
-  townSetBlock(d,0,8,0,"minecraft:water");
+  yield* townFillGen(d,-1,2,-1,1,3,1,"minecraft:polished_andesite");
+  townSetBlock(d,0,4,0,"minecraft:water");
   for(const side of ["north","south","east","west"]){
-    for(let step=1;step<=6;step++){
-      const y=9-step,x=side==="east"?step:side==="west"?-step:0,z=side==="south"?step:side==="north"?-step:0;
+    for(let step=1;step<=3;step++){
+      const y=4-step;
+      const x=side==="east"?step:side==="west"?-step:0;
+      const z=side==="south"?step:side==="north"?-step:0;
       townSetBlock(d,x,y,z,"minecraft:water");
       townSetStair(d,x,y-1,z,"minecraft:stone_brick_stairs",side);
     }
-    yield;
   }
+  yield;
 }
 function* buildTownBenchGen(d,x,z){
   for(let i=0;i<2;i++){
@@ -4674,33 +4514,39 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 건축물 기반 마을 v10 생성 시작");
+    console.warn("[Town] Olivares 마을 건축물 v16 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
-    for(const a of [[0,16,0,88,5],[0,-16,0,-88,5],[16,0,88,0,5],[-16,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
+    yield* buildTownMarketSquareGen(d);
+    yield* buildTownGuildhallGen(d);
+    yield* buildTownTavernGen(d);
+    yield* buildTownBakeryGen(d);
+    yield* buildTownBlacksmithGen(d);
+    // Existing mineral and seed merchants keep their market-stall positions.
+    yield* buildMarketStallGen(d,39,-31,"minecraft:blue_wool","minecraft:white_wool");
+    yield* buildMarketStallGen(d,64,-31,"minecraft:yellow_wool","minecraft:white_wool");
+    // Buildings and farm plots are complete; pave roads last so their clearing volumes cannot erase them.
+    for(const a of [[0,20,0,88,5],[0,-20,0,-88,5],[24,0,88,0,5],[-24,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
       yield* buildTownRoadGen(d,...a);
-    yield* buildTownFountainGen(d);
-    yield* buildBelfryGen(d);
-    yield* buildGreatHallGen(d);
-    yield* buildManorHouseGen(d);
-    yield* buildNobleHouseGen(d);
-    yield* buildTitheBarnGen(d);
     // Farm plot remains at its existing protected location.
     yield* townFillGen(d,-90,0,35,-45,0,85,"minecraft:dirt");
     for(let x=-88;x<=-47;x++)for(let z=38;z<=82;z++){
       townSetBlock(d,x,0,z,x%7===0?"minecraft:water":"minecraft:farmland");
       if((x+z)%180===0)yield;
     }
-    for(const p of [[-82,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])
+    for(const p of [[-88,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])
       yield* buildTownTreeGen(d,p[0],p[1]);
-    for(const p of [[-12,-12],[-12,12],[12,-12],[12,12],[-24,-20],[24,-20],[-24,20],[24,20]])
+    // Roadside trees: placed outside road widths and clear of the existing building footprints.
+    for(const p of [[-7,-40],[7,-40],[-7,-20],[7,-20],[-7,20],[7,20],[-7,40],[7,40],[-25,-32],[25,-32],[-25,32],[25,32]])
+      yield* buildTownTreeGen(d,p[0],p[1]);
+    for(const p of [[-28,-18],[28,-18],[-28,18],[28,18],[-28,-28],[28,-28],[-28,28],[28,28]])
       yield* buildTownBenchGen(d,p[0],p[1]);
     for(const z of [-80,-60,-36,36,60,80]){
       yield* buildTownLampGen(d,-4,z);yield* buildTownLampGen(d,4,z);
     }
-    for(const x of [-80,-60,-36,36,60,80]){
+    for(const x of [-80,-60,-36,36,72,80]){
       yield* buildTownLampGen(d,x,-4);yield* buildTownLampGen(d,x,4);
     }
-    for(const [x,z,id] of [[23,38,"minecraft:cornflower"],[27,38,"minecraft:poppy"],[31,38,"minecraft:azure_bluet"],[35,38,"minecraft:dandelion"],[23,44,"minecraft:oxeye_daisy"],[35,44,"minecraft:allium"]]){
+    for(const [x,z,id] of [[75,10,"minecraft:cornflower"],[79,10,"minecraft:poppy"],[83,10,"minecraft:azure_bluet"],[87,10,"minecraft:dandelion"],[75,16,"minecraft:oxeye_daisy"],[87,16,"minecraft:allium"]]){
       townSetBlock(d,x,0,z,"minecraft:dirt");townSetBlock(d,x,1,z,id);
     }
     spawnTownNpc(d,"mineral",39,-31,"광물상");
@@ -4709,12 +4555,12 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"general",62,20,"잡화상");
     spawnTownNpc(d,"inn",-61,-35,"여관 주인");
     spawnTownNpc(d,"repair",64,52,"수리 담당");
-    spawnTownNpc(d,"guild",0,-43,"길드 안내원");
+    spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,11);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,16);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 건축물 기반 마을 v11 생성 완료");
+    console.warn("[Town] Olivares 마을 건축물 v16 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4741,7 +4587,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=10&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=16&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
