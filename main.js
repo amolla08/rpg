@@ -2834,12 +2834,15 @@ function* generateVolcanoShrineAndForge(dimension) {
   const shaftTop=shrineY-1;
   for(let x=shaftX-2;x<=shaftX+2;x++)for(let z=shaftZ-2;z<=shaftZ+2;z++){
     const outer=Math.abs(x-shaftX)===2||Math.abs(z-shaftZ)===2;
-    for(let y=roomCeilingY+1;y<=shaftTop;y++){
+    for(let y=roomFloorY+1;y<=shaftTop;y++){
       let type=outer?"minecraft:polished_blackstone_bricks":"minecraft:air";
       if(x===shaftX-1&&Math.abs(z-shaftZ)<=1)type="minecraft:lava";
       put(x,y,z,type); if(count%200===0)yield;
     }
   }
+  // 용암통로 바닥. 플레이어가 바닥에 내려서 측면 자동문으로 나간다.
+  for(let x=shaftX-2;x<=shaftX+2;x++)for(let z=shaftZ-2;z<=shaftZ+2;z++)
+    put(x,roomFloorY,z,"minecraft:polished_blackstone_bricks");
   // 수직 용암통로에서 용암통로방으로 나가는 측면 자동문.
   for(let z=VOLCANO_AUTO_DOOR.z-1;z<=VOLCANO_AUTO_DOOR.z+1;z++)
     for(let y=VOLCANO_AUTO_DOOR.y;y<VOLCANO_AUTO_DOOR.y+VOLCANO_AUTO_DOOR.height;y++)
@@ -3024,10 +3027,12 @@ function startVolcanoAutoDoorController(dimension) {
 function setVolcanoDoorState(dimension, open) {
   const door = VOLCANO_AUTO_DOOR;
   let failed = 0;
-  for (let z = door.z - 1; z <= door.z + 1; z++) {
-    for (let y = door.y; y < door.y + door.height; y++) {
-      if (!volcanoDoorSetBlock(dimension, door.x, y, z,
-        open ? door.openBlock : door.closedBlock)) failed++;
+  for (let x = door.x; x <= door.x + 1; x++) {
+    for (let z = door.z - 1; z <= door.z + 1; z++) {
+      for (let y = door.y; y < door.y + door.height; y++) {
+        if (!volcanoDoorSetBlock(dimension, x, y, z,
+          open ? door.openBlock : door.closedBlock)) failed++;
+      }
     }
   }
   if (!failed) door.open = open;
