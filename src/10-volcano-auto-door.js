@@ -150,10 +150,12 @@ function startVolcanoAutoDoorController(dimension) {
 function setVolcanoDoorState(dimension, open) {
   const door = VOLCANO_AUTO_DOOR;
   let failed = 0;
-  for (let z = door.z - 1; z <= door.z + 1; z++) {
-    for (let y = door.y; y < door.y + door.height; y++) {
-      if (!volcanoDoorSetBlock(dimension, door.x, y, z,
-        open ? door.openBlock : door.closedBlock)) failed++;
+  for (let x = door.x; x <= door.x + 1; x++) {
+    for (let z = door.z - 1; z <= door.z + 1; z++) {
+      for (let y = door.y; y < door.y + door.height; y++) {
+        if (!volcanoDoorSetBlock(dimension, x, y, z,
+          open ? door.openBlock : door.closedBlock)) failed++;
+      }
     }
   }
   if (!failed) door.open = open;
