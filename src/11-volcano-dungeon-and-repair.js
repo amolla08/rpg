@@ -506,21 +506,20 @@ let volcanoRepairStarted = false;
 
 function startVolcanoRepair() {
   if (volcanoRepairStarted) return;
-
   volcanoRepairStarted = true;
-
   console.warn("[VolcanoRepair] 화산 생성 및 보수 준비 시작");
-
   removeVolcanoChunks();
-
   system.runTimeout(() => {
-    loadVolcanoChunks();
-
+    const ready = loadVolcanoChunks();
+    if (!ready) {
+      volcanoRepairStarted = false;
+      console.warn("[VolcanoRepair] 청크 로더 설치가 확인되지 않아 생성 작업을 중단했습니다.");
+      return;
+    }
     system.runTimeout(() => {
       console.warn("[VolcanoRepair] 화산 생성 작업 시작");
       system.runJob(generateVolcano());
     }, 200);
-
   }, 40);
 }
 // ========================================
@@ -537,49 +536,31 @@ system.runTimeout(() => {
 
 function loadVolcanoChunks() {
   const dimension = world.getDimension("overworld");
-
-const ranges = [
-  [464, 623, 464, 623],
-  [624, 783, 464, 623],
-  [784, 943, 464, 623],
-
-  [464, 623, 624, 783],
-  [624, 783, 624, 783],
-  [784, 943, 624, 783],
-
-  [464, 623, 784, 943],
-  [624, 783, 784, 943],
-  [784, 943, 784, 943]
-];
-
-
+  let ready = true;
+  const ranges = [
+    [464, 623, 464, 623], [624, 783, 464, 623], [784, 943, 464, 623],
+    [464, 623, 624, 783], [624, 783, 624, 783], [784, 943, 624, 783],
+    [464, 623, 784, 943], [624, 783, 784, 943], [784, 943, 784, 943]
+  ];
   for (let i = 0; i < ranges.length; i++) {
     const [x1, x2, z1, z2] = ranges[i];
-
     try {
-      const result = dimension.runCommand(
-        `tickingarea add ${x1} -64 ${z1} ${x2} 319 ${z2} volcano_${i + 1} true`
-      );
-
-      console.warn(
-        `[VolcanoLoader] ${i + 1}번 구역 결과: ` +
-        `successCount=${result?.successCount}, ` +
-        `statusMessage=${result?.statusMessage}`
-);
+      const result = dimension.runCommand(`tickingarea add ${x1} -64 ${z1} ${x2} 319 ${z2} volcano_${i + 1} true`);
+      console.warn(`[VolcanoLoader] ${i + 1}번 구역: successCount=${result?.successCount}, status=${result?.statusMessage}`);
+      if (typeof result?.successCount === "number" && result.successCount < 1) ready = false;
     } catch (error) {
+      ready = false;
       console.warn(`[VolcanoLoader] ${i + 1}번 구역 오류: ${error}`);
     }
   }
- try {
-  const result = dimension.runCommand("tickingarea list");
-
-  console.warn(
-    "[VolcanoLoader] 청크 로더 목록: " +
-    String(result?.statusMessage ?? "응답 메시지 없음")
-  );
-} catch (error) {
-  console.warn("[VolcanoLoader] 목록 확인 실패: " + error);
-}
+  try {
+    const result = dimension.runCommand("tickingarea list");
+    console.warn("[VolcanoLoader] 로더 목록: " + String(result?.statusMessage ?? "응답 메시지 없음"));
+  } catch (error) {
+    ready = false;
+    console.warn("[VolcanoLoader] 목록 확인 실패: " + error);
+  }
+  return ready;
 }
 
 // ========================================
