@@ -312,20 +312,24 @@ function* clearLegacyTownBuildingsGen(d){
   for(const b of boxes)yield* townFillGen(d,b[0],b[1],b[2],b[3],b[4],b[5],"minecraft:air");
 }
 function* placeTownOlivaresStructuresGen(d){
-  // Original .mcstructure files are packaged under structures/rpg (namespace rpg).
-  // Their bottom layer contains the saved ground surface; align it with the Y=-1 baseline.
+  // Replace only grass blocks on each imported structure's bottom layer with
+  // the town road material so the building bases meet the surrounding roads evenly.
   const structures=[
-    ["rpg:market_square",-20,TOWN_BASE_Y-1,-17],
-    ["rpg:guildhall",30,TOWN_BASE_Y-1,-51],
-    ["rpg:corner_tavern",-83,TOWN_BASE_Y-1,-50],
-    ["rpg:bakery",42,TOWN_BASE_Y-1,2],
-    ["rpg:blacksmith_forge",30,TOWN_BASE_Y-1,37]
+    ["rpg:market_square",-20,TOWN_BASE_Y-1,-17,41,35],
+    ["rpg:guildhall",30,TOWN_BASE_Y-1,-51,31,17],
+    ["rpg:corner_tavern",-83,TOWN_BASE_Y-1,-50,33,22],
+    ["rpg:bakery",42,TOWN_BASE_Y-1,2,23,21],
+    ["rpg:blacksmith_forge",30,TOWN_BASE_Y-1,37,33,20]
   ];
   const available=new Set(world.structureManager.getPackStructureIds());
-  for(const [id,x,y,z] of structures){
+  for(const [id,x,y,z,width,depth] of structures){
     if(!available.has(id))throw new Error("[TownBuild] 구조물을 행동팩에서 찾을 수 없습니다: "+id);
     world.structureManager.place(id,d,{x,y,z});
-    console.warn("[TownBuild] 원본 구조물 배치 완료: "+id+" @ "+x+","+y+","+z);
+    for(let dx=0;dx<width;dx++)for(let dz=0;dz<depth;dz++){
+      const block=d.getBlock({x:x+dx,y,z:z+dz});
+      if(block&&block.typeId==="minecraft:grass_block")block.setType("minecraft:stone_bricks");
+    }
+    console.warn("[TownBuild] 원본 구조물 배치 및 잔디 바닥 정리 완료: "+id+" @ "+x+","+y+","+z);
     yield;
   }
 }
@@ -367,7 +371,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v24 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v25 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* placeTownOlivaresStructuresGen(d);
     // Existing mineral and seed merchants keep their market-stall positions.
@@ -407,9 +411,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,24);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,25);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v24 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v25 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -436,7 +440,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=24&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=25&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
