@@ -291,7 +291,7 @@ function* buildTownRoadGen(d,x1,z1,x2,z2,width=5){
   // All town structures are built at TOWN_BASE_Y; do not pave at natural terrain height.
   const y=TOWN_BASE_Y;
   for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
-    if(!townSetBlock(d,x,y,z,"minecraft:grass_path"))townSetBlock(d,x,y,z,"minecraft:coarse_dirt");
+    townSetBlock(d,x,y,z,"minecraft:stone");
     townSetBlock(d,x,y+1,z,"minecraft:air");townSetBlock(d,x,y+2,z,"minecraft:air");
     if(++n%80===0)yield;
   }
@@ -823,7 +823,7 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,21);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,22);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
     console.warn("[Town] 입체 지붕·실내 인테리어 마을 v20 생성 완료");
   }catch(error){
@@ -852,7 +852,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=21&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=22&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
