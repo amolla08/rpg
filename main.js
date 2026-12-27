@@ -4223,358 +4223,164 @@ function isTownRepairBlock(block) {
     Math.floor(p.z) >= 38 && Math.floor(p.z) <= 60;
 }
 
-function townSetBlock(dimension, x, y, z, typeId) {
-  try {
-    const block = dimension.getBlock({ x, y, z });
-    if (block) block.setType(typeId);
-  } catch {}
+function townSetBlock(d,x,y,z,id){
+  try{const b=d.getBlock({x,y,z});if(!b)return false;b.setType(id);return true;}
+  catch(e){console.warn("[TownBuild] "+x+","+y+","+z+" "+id+" "+e);return false;}
 }
-function townFill(dimension, x1, y1, z1, x2, y2, z2, typeId) {
-  for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) {
-    for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
-      for (let z = Math.min(z1, z2); z <= Math.max(z1, z2); z++) {
-        townSetBlock(dimension, x, y, z, typeId);
-      }
-    }
+function townSetStair(d,x,y,z,id,facing,upsideDown=false){
+  try{
+    const dir=facing==="east"?0:facing==="west"?1:facing==="south"?2:3;
+    d.getBlock({x,y,z}).setPermutation(BlockPermutation.resolve(id,{"weirdo_direction":dir,"upside_down_bit":upsideDown}));
+    return true;
+  }catch(e){console.warn("[TownBuild] 계단 방향 설정 실패 "+e);return townSetBlock(d,x,y,z,id);}
+}
+function* townFillGen(d,x1,y1,z1,x2,y2,z2,id){
+  let n=0;for(let x=Math.min(x1,x2);x<=Math.max(x1,x2);x++)
+  for(let y=Math.min(y1,y2);y<=Math.max(y1,y2);y++)
+  for(let z=Math.min(z1,z2);z<=Math.max(z1,z2);z++){townSetBlock(d,x,y,z,id);if(++n%180===0)yield;}
+}
+function townFindGroundY(d,x,z){
+  for(let y=80;y>=-63;y--){try{const b=d.getBlock({x,y,z});if(!b)continue;
+    if(["minecraft:air","minecraft:cave_air","minecraft:void_air","minecraft:water","minecraft:lava",
+      "minecraft:oak_leaves","minecraft:birch_leaves","minecraft:spruce_leaves"].includes(b.typeId))continue;
+    return y;}catch{}}
+  return 0;
+}
+function* buildTownRoadGen(d,x1,z1,x2,z2,width=5){
+  const h=Math.floor(width/2),minX=x1===x2?x1-h:Math.min(x1,x2),maxX=x1===x2?x1+h:Math.max(x1,x2);
+  const minZ=z1===z2?z1-h:Math.min(z1,z2),maxZ=z1===z2?z1+h:Math.max(z1,z2);let n=0;
+  for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
+    const y=townFindGroundY(d,x,z);townSetBlock(d,x,y,z,"minecraft:dirt_path");
+    townSetBlock(d,x,y+1,z,"minecraft:air");townSetBlock(d,x,y+2,z,"minecraft:air");
+    if(++n%80===0)yield;
   }
 }
-function townFindGroundY(dimension, x, z) {
-  for (let y = TOWN_BASE_Y + 12; y >= TOWN_BASE_Y - 12; y--) {
-    try {
-      const block = dimension.getBlock({ x, y, z });
-      if (block && !["minecraft:air","minecraft:cave_air","minecraft:void_air","minecraft:water","minecraft:lava"].includes(block.typeId)) return y;
-    } catch {}
+function* buildTownRoofGen(d,x1,z1,x2,z2,roofY,stair,plank){
+  const half=Math.floor((x2-x1)/2);
+  for(let layer=0;layer<=half;layer++){const y=roofY+layer,lx=x1-1+layer,rx=x2+1-layer;
+    for(let z=z1-1;z<=z2+1;z++){
+      townSetStair(d,lx,y,z,stair,"east");townSetStair(d,rx,y,z,stair,"west");
+      townSetBlock(d,lx,y-1,z,plank);townSetBlock(d,rx,y-1,z,plank);
+    }yield;
   }
-  return TOWN_BASE_Y - 1;
+  const ridge=Math.floor((x1+x2)/2);
+  for(let z=z1-1;z<=z2+1;z++){townSetBlock(d,ridge,roofY+half,z,plank);townSetBlock(d,ridge,roofY+half+1,z,"minecraft:dark_oak_slab");}
+  for(let k=0;k<=half;k++){for(const z of [z1,z2]){townSetBlock(d,x1+k,roofY+k,z,plank);townSetBlock(d,x2-k,roofY+k,z,plank);}yield;}
 }
-function buildTownRoad(dimension, x1, z1, x2, z2, width = 5) {
-  const half = Math.floor(width / 2);
-  const minX = x1 === x2 ? x1 - half : Math.min(x1, x2);
-  const maxX = x1 === x2 ? x1 + half : Math.max(x1, x2);
-  const minZ = z1 === z2 ? z1 - half : Math.min(z1, z2);
-  const maxZ = z1 === z2 ? z1 + half : Math.max(z1, z2);
-  for (let x = minX; x <= maxX; x++) {
-    for (let z = minZ; z <= maxZ; z++) {
-      const roadY = townFindGroundY(dimension, x, z) + 1;
-      townSetBlock(dimension, x, roadY, z, "minecraft:stone_bricks");
-      for (let y = roadY + 1; y <= roadY + 3; y++) townSetBlock(dimension, x, y, z, "minecraft:air");
-    }
+function* buildTownBuildingGen(d,cx,cz,w,depth,h,wall,roof,stair){
+  const x1=cx-Math.floor(w/2),x2=cx+Math.floor(w/2),z1=cz-Math.floor(depth/2),z2=cz+Math.floor(depth/2);
+  yield* townFillGen(d,x1-2,h+1,z1-2,x2+2,h+14,z2+2,"minecraft:air");
+  yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:stone_bricks");let n=0;
+  for(let x=x1;x<=x2;x++)for(let z=z1;z<=z2;z++){const edge=x===x1||x===x2||z===z1||z===z2;
+    for(let y=1;y<=h;y++){const door=z===z2&&x>=cx-1&&x<=cx&&y<=2;
+      const win=edge&&y===3&&((z===z2&&(x===cx-3||x===cx+3))||((x===x1||x===x2)&&(z===cz-2||z===cz+2)));
+      townSetBlock(d,x,y,z,door?"minecraft:air":win?"minecraft:glass_pane":edge?wall:"minecraft:air");if(++n%180===0)yield;}
+  }
+  for(const x of [x1,x2]){yield* townFillGen(d,x,1,z1,x,h,z1,"minecraft:dark_oak_log");yield* townFillGen(d,x,1,z2,x,h,z2,"minecraft:dark_oak_log");}
+  yield* townFillGen(d,x1,h,z1,x2,h,z1,"minecraft:dark_oak_log");yield* townFillGen(d,x1,h,z2,x2,h,z2,"minecraft:dark_oak_log");
+  yield* townFillGen(d,x1-1,h+1,z1-1,x2+1,h+1,z2+1,roof);
+  yield* buildTownRoofGen(d,x1,z1,x2,z2,h+2,stair,roof);
+  townSetBlock(d,cx,2,cz,"minecraft:lantern");townSetBlock(d,cx-2,1,cz-2,"minecraft:barrel");townSetBlock(d,cx+2,1,cz-2,"minecraft:barrel");
+}
+function* buildTownBenchGen(d,x,z){
+  for(let i=0;i<2;i++){townSetBlock(d,x+i,0,z,"minecraft:stone_brick_wall");townSetBlock(d,x+i,1,z,"minecraft:oak_slab");townSetBlock(d,x+i,1,z+1,"minecraft:dark_oak_trapdoor");}yield;
+}
+function* buildTownLampGen(d,x,z){yield* townFillGen(d,x,0,z,x,3,z,"minecraft:stone_brick_wall");townSetBlock(d,x,4,z,"minecraft:lantern");townSetBlock(d,x-1,3,z,"minecraft:dark_oak_fence");townSetBlock(d,x+1,3,z,"minecraft:dark_oak_fence");yield;}
+function* buildTownTreeGen(d,x,z){
+  yield* townFillGen(d,x,0,z,x,5,z,"minecraft:spruce_log");
+  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let y=3;y<=7;y++)
+    if(Math.abs(dx)+Math.abs(dz)+Math.abs(y-5)<=5)townSetBlock(d,x+dx,y,z+dz,"minecraft:oak_leaves");
+  townSetBlock(d,x,8,z,"minecraft:oak_leaves");yield;
+}
+function* buildTownClockTowerGen(d){
+  const x1=9,x2=16,z1=-8,z2=0;
+  yield* townFillGen(d,7,0,-10,18,31,2,"minecraft:air");yield* townFillGen(d,8,0,-9,17,0,1,"minecraft:polished_andesite");
+  for(let y=1;y<=14;y++){for(let x=x1;x<=x2;x++)for(let z=z1;z<=z2;z++){
+    const corner=(x===x1||x===x2)&&(z===z1||z===z2),edge=x===x1||x===x2||z===z1||z===z2;
+    townSetBlock(d,x,y,z,corner?"minecraft:stone_bricks":edge?"minecraft:polished_deepslate":"minecraft:air");}
+    if(y%3===0)yield;}
+  for(const fz of [z1-1,z2+1]){for(let dx=-3;dx<=3;dx++)for(let dy=-3;dy<=3;dy++)
+    townSetBlock(d,12+dx,10+dy,fz,Math.max(Math.abs(dx),Math.abs(dy))===3?"minecraft:polished_blackstone":"minecraft:calcite");
+    const face=fz<0?fz-1:fz+1;
+    for(const [dx,dy] of [[0,3],[3,0],[0,-3],[-3,0],[0,2],[2,0],[0,-2],[-2,0]])townSetBlock(d,12+dx,10+dy,face,"minecraft:gold_block");
+    townSetBlock(d,12,10,face,"minecraft:gold_block");townSetBlock(d,12,11,face,"minecraft:iron_bars");townSetBlock(d,12,12,face,"minecraft:iron_bars");townSetBlock(d,13,10,face,"minecraft:iron_bars");
+  }
+  for(let y=15;y<=21;y++){for(const x of [x1,x2])for(const z of [z1,z2])townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
+    if(y%2===0)for(let x=x1+1;x<x2;x++){townSetBlock(d,x,y,z1,"minecraft:dark_oak_fence");townSetBlock(d,x,y,z2,"minecraft:dark_oak_fence");}if(y%2===0)yield;}
+  townSetBlock(d,12,22,-4,"minecraft:chain");townSetBlock(d,12,21,-4,"minecraft:chain");
+  for(const [dx,dy,id] of [[0,20,"minecraft:gold_block"],[-1,19,"minecraft:cut_copper"],[0,19,"minecraft:gold_block"],[1,19,"minecraft:cut_copper"],[-2,18,"minecraft:cut_copper"],[-1,18,"minecraft:gold_block"],[0,18,"minecraft:gold_block"],[1,18,"minecraft:gold_block"],[2,18,"minecraft:cut_copper"],[-2,17,"minecraft:cut_copper"],[-1,17,"minecraft:cut_copper"],[0,17,"minecraft:gold_block"],[1,17,"minecraft:cut_copper"],[2,17,"minecraft:cut_copper"],[0,16,"minecraft:polished_blackstone"]])townSetBlock(d,12+dx,dy,-4,id);
+  townSetBlock(d,12,17,-3,"minecraft:bell");yield* townFillGen(d,8,22,-9,17,22,1,"minecraft:dark_oak_planks");
+  for(let k=0;k<5;k++){for(let x=8+k;x<=17-k;x++)for(let z=-9+k;z<=1-k;z++)
+    if(x===8+k||x===17-k||z===-9+k||z===1-k)townSetStair(d,x,23+k,z,"minecraft:dark_oak_stairs",x===8+k?"east":x===17-k?"west":z===-9+k?"south":"north");yield;}
+  townSetBlock(d,12,28,-4,"minecraft:lightning_rod");townSetBlock(d,12,27,-4,"minecraft:oxidized_copper");townSetBlock(d,12,26,-4,"minecraft:oxidized_copper");
+}
+function* buildTownFountainGen(d){
+  yield* townFillGen(d,-8,0,-8,8,12,8,"minecraft:air");yield* townFillGen(d,-8,0,-8,8,0,8,"minecraft:polished_andesite");
+  for(let x=-7;x<=7;x++)for(let z=-7;z<=7;z++){
+    if(Math.max(Math.abs(x),Math.abs(z))===7)townSetBlock(d,x,1,z,"minecraft:stone_bricks");
+    if(Math.max(Math.abs(x),Math.abs(z))===6)townSetBlock(d,x,1,z,"minecraft:water");
+  }
+  for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
+    if(Math.max(Math.abs(x),Math.abs(z))===4)townSetStair(d,x,5,z,"minecraft:stone_brick_stairs",Math.abs(x)>Math.abs(z)?(x>0?"west":"east"):(z>0?"north":"south"));
+    if(Math.max(Math.abs(x),Math.abs(z))===3)townSetBlock(d,x,5,z,"minecraft:water");
+  }
+  yield* townFillGen(d,-1,2,-1,1,4,1,"minecraft:polished_andesite");
+  for(let y=5;y<=9;y++)townSetBlock(d,0,y,0,"minecraft:water");
+  for(const side of ["north","south","east","west"])for(let i=-2;i<=2;i++){
+    const x=side==="east"?3:side==="west"?-3:i,z=side==="south"?3:side==="north"?-3:i;
+    townSetBlock(d,x,5,z,"minecraft:water");townSetStair(d,x,4,z,"minecraft:stone_brick_stairs",side);
+    townSetBlock(d,x,3,z,"minecraft:water");townSetBlock(d,x,2,z,"minecraft:water");
   }
 }
-function buildTownBuilding(dimension, cx, cz, width, depth, height, wall, roof, signText) {
-  const x1 = cx - Math.floor(width / 2), x2 = cx + Math.floor(width / 2);
-  const z1 = cz - Math.floor(depth / 2), z2 = cz + Math.floor(depth / 2);
-  townFill(dimension, x1, TOWN_BASE_Y, z1, x2, TOWN_BASE_Y, z2, "minecraft:stone_bricks");
-  for (let x = x1; x <= x2; x++) {
-    for (let z = z1; z <= z2; z++) {
-      const edge = x === x1 || x === x2 || z === z1 || z === z2;
-      for (let y = TOWN_BASE_Y + 1; y <= TOWN_BASE_Y + height; y++) {
-        const doorway = z === z2 && x === cx && y <= TOWN_BASE_Y + 2;
-        townSetBlock(dimension, x, y, z, edge && !doorway ? wall : "minecraft:air");
-      }
-      if (x === x1 || x === x2 || z === z1 || z === z2) {
-        townSetBlock(dimension, x, TOWN_BASE_Y + height + 1, z, roof);
-      }
-    }
-  }
-  for (let x = x1 + 1; x < x2; x++) {
-    for (let z = z1 + 1; z < z2; z++) {
-      townSetBlock(dimension, x, TOWN_BASE_Y + height + 1, z, roof);
-    }
-  }
-  // 내부 조명과 간단한 가구
-  townSetBlock(dimension, cx, TOWN_BASE_Y + 2, cz, "minecraft:lantern");
-  townSetBlock(dimension, cx - 2, TOWN_BASE_Y + 1, cz - 1, "minecraft:barrel");
-  townSetBlock(dimension, cx + 2, TOWN_BASE_Y + 1, cz - 1, "minecraft:barrel");
-  townSetBlock(dimension, cx, TOWN_BASE_Y + 1, z2, "minecraft:air");
-  townSetBlock(dimension, cx, TOWN_BASE_Y + 2, z2, "minecraft:air");
-  return { x: cx, y: TOWN_BASE_Y + 1, z: cz };
-}
-function spawnTownNpc(dimension, shopId, x, z, name) {
-  try {
-    const y = TOWN_BASE_Y + 1;
-    const existing = dimension.getEntities({ tags: [`town_npc_${shopId}`] });
-    if (existing.length) return;
-    const npc = dimension.spawnEntity("minecraft:villager_v2", { x: x + 0.5, y, z: z + 0.5 });
-    npc.nameTag = `§6[${name}]§r`;
-    npc.addTag(TOWN_NPC_TAG);
-    npc.addTag(`town_npc_${shopId}`);
-    npc.addTag("rpg_town_protected");
-    npc.triggerEvent("minecraft:become_farmer");
-  } catch (error) {
-    console.warn(`[Town] NPC 생성 실패(${shopId}): ${error}`);
-  }
-}
-function buildTownGenerator() {
-  const dimension = world.getDimension("overworld");
-  // 중앙 광장: 분수, 시계탑, 벤치, 조명
-  townFill(dimension, -16, TOWN_BASE_Y, -16, 16, TOWN_BASE_Y, 16, "minecraft:stone_bricks");
-  townFill(dimension, -6, TOWN_BASE_Y + 1, -6, 6, TOWN_BASE_Y + 1, 6, "minecraft:polished_andesite");
-  townFill(dimension, -3, TOWN_BASE_Y + 2, -3, 3, TOWN_BASE_Y + 2, 3, "minecraft:water");
-  townFill(dimension, -2, TOWN_BASE_Y + 2, -2, 2, TOWN_BASE_Y + 2, 2, "minecraft:water");
-  townFill(dimension, -1, TOWN_BASE_Y + 3, -1, 1, TOWN_BASE_Y + 3, 1, "minecraft:water");
-  // 시계탑은 광장 중심에서 살짝 동쪽으로 치우친 랜드마크
-  townFill(dimension, 10, TOWN_BASE_Y + 1, -5, 13, TOWN_BASE_Y + 17, -2, "minecraft:stone_bricks");
-  townFill(dimension, 9, TOWN_BASE_Y + 17, -6, 14, TOWN_BASE_Y + 18, -1, "minecraft:dark_oak_planks");
-  townFill(dimension, 10, TOWN_BASE_Y + 19, -5, 13, TOWN_BASE_Y + 21, -2, "minecraft:glass");
-  for (const [x, z] of [[-10,-10],[-10,10],[10,10],[-10,0],[0,-10],[0,10]]) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:oak_slab");
-    townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:lantern");
-  }
-
-  // 방사형 도로와 광장 연결
-  buildTownRoad(dimension, 0, 16, 0, 88, 5);
-  buildTownRoad(dimension, 0, -16, 0, -88, 5);
-  buildTownRoad(dimension, 16, 0, 88, 0, 5);
-  buildTownRoad(dimension, -16, 0, -88, 0, 5);
-  buildTownRoad(dimension, -88, -24, 88, -24, 3);
-  buildTownRoad(dimension, -88, 24, 88, 24, 3);
-
-  // 길드와 여관
-  buildTownBuilding(dimension, 0, -48, 19, 17, 8, "minecraft:bricks", "minecraft:dark_oak_planks", "길드");
-  buildTownBuilding(dimension, 0, 48, 15, 13, 6, "minecraft:spruce_planks", "minecraft:dark_oak_planks", "여관");
-  townSetBlock(dimension, -4, TOWN_BASE_Y + 1, -48, "minecraft:lectern");
-  townSetBlock(dimension, 4, TOWN_BASE_Y + 1, -48, "minecraft:bookshelf");
-  townSetBlock(dimension, -3, TOWN_BASE_Y + 1, 48, "minecraft:red_bed");
-  townSetBlock(dimension, 3, TOWN_BASE_Y + 1, 48, "minecraft:campfire");
-
-  // 상점 거리: 광물상, 농산물상, 음식상, 잡화상
-  buildTownBuilding(dimension, 38, -28, 13, 11, 5, "minecraft:stone_bricks", "minecraft:oak_planks", "광물상");
-  buildTownBuilding(dimension, 58, -28, 13, 11, 5, "minecraft:oak_planks", "minecraft:dark_oak_planks", "농산물상");
-  buildTownBuilding(dimension, 38, 28, 13, 11, 5, "minecraft:bricks", "minecraft:dark_oak_planks", "음식상");
-  buildTownBuilding(dimension, 58, 28, 13, 11, 5, "minecraft:spruce_planks", "minecraft:oak_planks", "잡화상");
-
-  // 대장장이 작업장과 수리 전용 구역 (수리 기능 Lv.20 잠금)
-  buildTownBuilding(dimension, -58, -35, 21, 17, 7, "minecraft:polished_deepslate", "minecraft:deepslate_tiles", "대장장이 작업장");
-  buildTownBuilding(dimension, 64, 52, 13, 11, 5, "minecraft:stone_bricks", "minecraft:dark_oak_planks", "수리점");
-  townSetBlock(dimension, -62, TOWN_BASE_Y + 1, -35, "minecraft:anvil");
-  townSetBlock(dimension, -58, TOWN_BASE_Y + 1, -35, "minecraft:smithing_table");
-  townSetBlock(dimension, -54, TOWN_BASE_Y + 1, -35, "minecraft:blast_furnace");
-  townSetBlock(dimension, 58, TOWN_BASE_Y + 1, 49, "minecraft:anvil");
-  townSetBlock(dimension, 62, TOWN_BASE_Y + 1, 49, "minecraft:grindstone");
-
-  // 농부 전용 농장, 밭/관개수로/창고
-  townFill(dimension, -90, TOWN_BASE_Y, 35, -45, TOWN_BASE_Y, 85, "minecraft:dirt");
-  for (let x = -88; x <= -47; x++) {
-    for (let z = 38; z <= 82; z++) {
-      if (x % 7 === 0) townSetBlock(dimension, x, TOWN_BASE_Y, z, "minecraft:water");
-      else townSetBlock(dimension, x, TOWN_BASE_Y, z, "minecraft:farmland");
-    }
-  }
-  for (const [x,z,id] of [
-    [-86,40,"minecraft:wheat"],[-80,40,"minecraft:carrots"],[-74,40,"minecraft:potatoes"],
-    [-68,40,"minecraft:beetroots"],[-62,40,"minecraft:pumpkin"],[-56,40,"minecraft:melon"]
-  ]) townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, id);
-  buildTownBuilding(dimension, -68, 75, 13, 11, 5, "minecraft:spruce_planks", "minecraft:oak_planks", "농산물 창고");
-
-  // 마을 입구와 장식
-  for (const z of [-92, 92]) {
-    townSetBlock(dimension, -4, TOWN_BASE_Y + 1, z, "minecraft:stone_bricks");
-    townSetBlock(dimension, 4, TOWN_BASE_Y + 1, z, "minecraft:stone_bricks");
-    townSetBlock(dimension, -4, TOWN_BASE_Y + 5, z, "minecraft:lantern");
-    townSetBlock(dimension, 4, TOWN_BASE_Y + 5, z, "minecraft:lantern");
-  }
-  for (let x = -95; x <= 95; x += 10) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, -95, "minecraft:oak_leaves");
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, 95, "minecraft:oak_leaves");
-  }
-
-  // 상인 NPC
-  spawnTownNpc(dimension, "mineral", 38, -22, "광물상");
-  spawnTownNpc(dimension, "seeds", 58, -22, "농산물상");
-  spawnTownNpc(dimension, "food", 38, 34, "음식상");
-  spawnTownNpc(dimension, "general", 58, 34, "잡화상");
-  spawnTownNpc(dimension, "inn", 0, 54, "여관 주인");
-  spawnTownNpc(dimension, "repair", 66, 58, "수리 담당");
-  spawnTownNpc(dimension, "guild", 0, -40, "길드 안내원");
-
-  try { world.setDynamicProperty(TOWN_GENERATED_KEY, true); } catch {}
-  console.warn("[Town] 200x200 중앙 마을 생성 완료");
-}
-function buildTownLampPost(dimension, x, z) {
-  townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:stone_brick_wall");
-  townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:stone_brick_wall");
-  townSetBlock(dimension, x, TOWN_BASE_Y + 3, z, "minecraft:oak_fence");
-  townSetBlock(dimension, x, TOWN_BASE_Y + 4, z, "minecraft:lantern");
-}
-function buildTownWindow(dimension, x, y, z) {
-  townSetBlock(dimension, x, y, z, "minecraft:glass_pane");
-  townSetBlock(dimension, x - 1, y, z, "minecraft:dark_oak_trapdoor");
-  townSetBlock(dimension, x + 1, y, z, "minecraft:dark_oak_trapdoor");
-}
-function buildTownDecorativeTree(dimension, x, z, height = 5) {
-  for (let y = 1; y <= height; y++) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + y, z, "minecraft:spruce_log");
-  }
-  for (let dx = -2; dx <= 2; dx++) {
-    for (let dz = -2; dz <= 2; dz++) {
-      for (let dy = height - 1; dy <= height + 1; dy++) {
-        if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy - height) > 5) continue;
-        townSetBlock(dimension, x + dx, TOWN_BASE_Y + dy, z + dz, "minecraft:spruce_leaves");
-      }
-    }
-  }
-  townSetBlock(dimension, x, TOWN_BASE_Y + height + 2, z, "minecraft:lantern");
-}
-
-function buildTownBench(dimension, x, z, facing = "north") {
-  const stair = facing === "north" ? "minecraft:spruce_stairs" :
-    facing === "south" ? "minecraft:spruce_stairs" :
-    "minecraft:spruce_stairs";
-  townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, stair);
-  townSetBlock(dimension, x + 1, TOWN_BASE_Y + 1, z, stair);
-  townSetBlock(dimension, x, TOWN_BASE_Y + 2, z - 1, "minecraft:oak_sign");
-  townSetBlock(dimension, x + 1, TOWN_BASE_Y + 2, z - 1, "minecraft:oak_sign");
-}
-
-function buildTownPlanter(dimension, x, z) {
-  townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:composter");
-  townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:flowering_azalea_leaves");
-  townSetBlock(dimension, x + 1, TOWN_BASE_Y + 1, z, "minecraft:barrel");
-  townSetBlock(dimension, x + 1, TOWN_BASE_Y + 2, z, "minecraft:poppy");
-}
-
-function townSetRoofStair(dimension, x, y, z, typeId, direction) {
-  // Use vanilla stair blocks without relying on an unavailable permutation import.
-  townSetBlock(dimension, x, y, z, typeId);
-}
-function rebuildTownRoof(dimension, cx, cz, width, depth, height, beam, stair) {
-  const x1=cx-Math.floor(width/2), x2=cx+Math.floor(width/2);
-  const z1=cz-Math.floor(depth/2), z2=cz+Math.floor(depth/2);
-  const eave=TOWN_BASE_Y+height;
-  townFill(dimension,x1-2,eave+1,z1-2,x2+2,eave+8,z2+2,"minecraft:air");
-  townFill(dimension,x1-2,eave+1,z1-2,x2+2,eave+1,z2+2,beam);
-  for(let tier=0;tier<Math.ceil((width+4)/2);tier++){
-    const lx=x1-2+tier, rx=x2+2-tier, y=eave+2+tier;
-    if(lx>rx) break;
-    for(let z=z1-2;z<=z2+2;z++){
-      townSetRoofStair(dimension,lx,y,z,stair,0);
-      if(rx!==lx) townSetRoofStair(dimension,rx,y,z,stair,1);
-    }
-  }
-  const ridgeY=eave+2+Math.floor((width+4)/2);
-  townFill(dimension,cx-1,ridgeY,z1-1,cx+1,ridgeY,z2+1,beam);
-  townSetBlock(dimension,cx,ridgeY+1,cz,"minecraft:lantern");
-}
-function rebuildTownClockTower(dimension) {
-  townFill(dimension,8,TOWN_BASE_Y+1,-7,15,TOWN_BASE_Y+27,0,"minecraft:air");
-  townFill(dimension,8,TOWN_BASE_Y+1,-7,15,TOWN_BASE_Y+4,0,"minecraft:stone_bricks");
-  townFill(dimension,9,TOWN_BASE_Y+5,-6,14,TOWN_BASE_Y+15,-1,"minecraft:spruce_planks");
-  for(const [x,z] of [[9,-6],[14,-6],[9,-1],[14,-1]]) townFill(dimension,x,TOWN_BASE_Y+5,z,x,TOWN_BASE_Y+20,z,"minecraft:dark_oak_log");
-  // Four pale stone clock faces; no gold blocks.
-  townFill(dimension,10,TOWN_BASE_Y+9,-7,13,TOWN_BASE_Y+13,-7,"minecraft:calcite");
-  townFill(dimension,10,TOWN_BASE_Y+9,0,13,TOWN_BASE_Y+13,0,"minecraft:calcite");
-  townFill(dimension,8,TOWN_BASE_Y+9,-5,8,TOWN_BASE_Y+13,-2,"minecraft:calcite");
-  townFill(dimension,15,TOWN_BASE_Y+9,-5,15,TOWN_BASE_Y+13,-2,"minecraft:calcite");
-  for(const [x,y,z] of [[11,11,-7],[12,11,-7],[11,12,-7],[11,11,0],[12,11,0],[11,12,0],[8,11,-4],[8,12,-4],[15,11,-4],[15,12,-4]]) townSetBlock(dimension,x,TOWN_BASE_Y+y,z,"minecraft:blackstone");
-  // Open belfry and bell.
-  townFill(dimension,10,TOWN_BASE_Y+16,-5,13,TOWN_BASE_Y+20,-2,"minecraft:air");
-  for(const [x,z] of [[10,-5],[13,-5],[10,-2],[13,-2]]) townFill(dimension,x,TOWN_BASE_Y+16,z,x,TOWN_BASE_Y+20,z,"minecraft:stone_brick_wall");
-  townSetBlock(dimension,11,TOWN_BASE_Y+18,-3,"minecraft:bell");
-  townFill(dimension,8,TOWN_BASE_Y+21,-7,15,TOWN_BASE_Y+21,0,"minecraft:dark_oak_planks");
-  for(let t=0;t<4;t++) townFill(dimension,8+t,TOWN_BASE_Y+22+t,-7+t,15-t,TOWN_BASE_Y+22+t,-t,"minecraft:spruce_stairs");
-  townSetBlock(dimension,11,TOWN_BASE_Y+26,-3,"minecraft:lightning_rod");
-}
-function applyTownMedievalStyleUpgrade(dimension) {
-  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 7) return;
+function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
-  world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
-
-  // Rebuild every road over its local ground height.
-  buildTownRoad(dimension,0,16,0,88,5);
-  buildTownRoad(dimension,0,-16,0,-88,5);
-  buildTownRoad(dimension,16,0,88,0,5);
-  buildTownRoad(dimension,-16,0,-88,0,5);
-  buildTownRoad(dimension,-88,-24,88,-24,3);
-  buildTownRoad(dimension,-88,24,88,24,3);
-
-  const buildings=[
-    [0,-48,19,17,8,"minecraft:dark_oak_log","minecraft:spruce_stairs"],
-    [0,48,15,13,6,"minecraft:spruce_log","minecraft:dark_oak_stairs"],
-    [38,-28,13,11,5,"minecraft:dark_oak_log","minecraft:oak_stairs"],
-    [58,-28,13,11,5,"minecraft:spruce_log","minecraft:spruce_stairs"],
-    [38,28,13,11,5,"minecraft:dark_oak_log","minecraft:brick_stairs"],
-    [58,28,13,11,5,"minecraft:oak_log","minecraft:dark_oak_stairs"],
-    [-58,-35,21,17,7,"minecraft:deepslate_bricks","minecraft:deepslate_tile_stairs"],
-    [64,52,13,11,5,"minecraft:dark_oak_log","minecraft:stone_brick_stairs"],
-    [-68,75,13,11,5,"minecraft:oak_log","minecraft:spruce_stairs"]
-  ];
-  for(const row of buildings) rebuildTownRoof(dimension,...row);
-  rebuildTownClockTower(dimension);
-
-  // Raised fountain jet: water starts above the basin and cascades into it.
-  townFill(dimension,-5,TOWN_BASE_Y+1,-5,5,TOWN_BASE_Y+10,5,"minecraft:air");
-  townFill(dimension,-5,TOWN_BASE_Y+1,-5,5,TOWN_BASE_Y+1,5,"minecraft:polished_andesite");
-  for(let x=-4;x<=4;x++) for(let z=-4;z<=4;z++){
-    if(Math.abs(x)===4||Math.abs(z)===4){
-      townSetBlock(dimension,x,TOWN_BASE_Y+2,z,"minecraft:stone_bricks");
-      townSetBlock(dimension,x,TOWN_BASE_Y+3,z,"minecraft:stone_brick_wall");
-    } else townSetBlock(dimension,x,TOWN_BASE_Y+2,z,"minecraft:water");
-  }
-  townFill(dimension,-1,TOWN_BASE_Y+2,-1,1,TOWN_BASE_Y+3,1,"minecraft:polished_andesite");
-  townSetBlock(dimension,0,TOWN_BASE_Y+8,0,"minecraft:water");
-  for(let y=TOWN_BASE_Y+4;y<=TOWN_BASE_Y+7;y++) townSetBlock(dimension,0,y,0,"minecraft:water");
-
-  // Replace moss beds with soil, stone edging and flowers.
-  townFill(dimension,22,TOWN_BASE_Y,34,36,TOWN_BASE_Y,48,"minecraft:dirt");
-  for(const [x,z,id] of [[23,38,"minecraft:cornflower"],[27,38,"minecraft:poppy"],[31,38,"minecraft:azure_bluet"],[35,38,"minecraft:dandelion"],[23,44,"minecraft:oxeye_daisy"],[35,44,"minecraft:allium"]]) townSetBlock(dimension,x,TOWN_BASE_Y+1,z,id);
-  for(const [x,z] of [[-8,-5],[8,-5],[-8,5],[8,5]]){
-    townFill(dimension,x,TOWN_BASE_Y+1,z,x+2,TOWN_BASE_Y+1,z+2,"minecraft:stone_bricks");
-    townSetBlock(dimension,x+1,TOWN_BASE_Y+2,z+1,"minecraft:poppy");
-  }
-
-  // Restrained windows, timber framing, wall lamps and street life.
-  for(const [cx,cz,w,d,h,frame] of buildings){
-    const x1=cx-Math.floor(w/2),x2=cx+Math.floor(w/2),z2=cz+Math.floor(d/2);
-    for(const x of [x1,x2]) for(const z of [cz-Math.floor(d/2),z2]) townFill(dimension,x,TOWN_BASE_Y+1,z,x,TOWN_BASE_Y+h,z,frame);
-    const wy=TOWN_BASE_Y+Math.max(3,Math.floor(h/2));
-    for(const x of [cx-3,cx+3]){
-      townSetBlock(dimension,x,wy,z2+1,"minecraft:glass_pane");
-      townSetBlock(dimension,x,wy-1,z2+1,"minecraft:stone_bricks");
-      townSetBlock(dimension,x,TOWN_BASE_Y+3,z2+1,"minecraft:lantern");
-    }
-  }
-  for(const [x,z] of [[-82,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]]) buildTownDecorativeTree(dimension,x,z,5);
-  for(const [x,z] of [[-12,-12],[12,-12],[-12,12],[12,12],[-24,-20],[24,-20],[-24,20],[24,20]]) buildTownBench(dimension,x,z);
-  for(const z of [-80,-60,-36,36,60,80]){buildTownLampPost(dimension,-4,z);buildTownLampPost(dimension,4,z);}
-  for(const x of [-80,-60,-36,36,60,80]){buildTownLampPost(dimension,x,-4);buildTownLampPost(dimension,x,4);}
-
-  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,7);
-  console.warn("[Town] 마을 외관 v7 업그레이드 완료");
+  try{
+    console.warn("[Town] v8 마을 재건 시작");
+    for(const a of [[0,16,0,88,5],[0,-16,0,-88,5],[16,0,88,0,5],[-16,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
+      yield* buildTownRoadGen(d,...a);
+    yield* buildTownFountainGen(d);yield* buildTownClockTowerGen(d);
+    const buildings=[
+      [0,-48,19,17,8,"minecraft:bricks","minecraft:dark_oak_planks","minecraft:dark_oak_stairs"],
+      [0,48,15,13,6,"minecraft:spruce_planks","minecraft:dark_oak_planks","minecraft:spruce_stairs"],
+      [38,-28,13,11,5,"minecraft:stone_bricks","minecraft:oak_planks","minecraft:oak_stairs"],
+      [58,-28,13,11,5,"minecraft:oak_planks","minecraft:dark_oak_planks","minecraft:spruce_stairs"],
+      [38,28,13,11,5,"minecraft:bricks","minecraft:dark_oak_planks","minecraft:brick_stairs"],
+      [58,28,13,11,5,"minecraft:spruce_planks","minecraft:oak_planks","minecraft:dark_oak_stairs"],
+      [-58,-35,21,17,7,"minecraft:polished_deepslate","minecraft:deepslate_tiles","minecraft:deepslate_tile_stairs"],
+      [64,52,13,11,5,"minecraft:stone_bricks","minecraft:dark_oak_planks","minecraft:stone_brick_stairs"],
+      [-68,75,13,11,5,"minecraft:spruce_planks","minecraft:oak_planks","minecraft:spruce_stairs"]];
+    for(const b of buildings)yield* buildTownBuildingGen(d,...b);
+    for(const [x,y,z,id] of [[-4,1,-48,"minecraft:lectern"],[4,1,-48,"minecraft:bookshelf"],[-3,1,48,"minecraft:red_bed"],[3,1,48,"minecraft:campfire"],[-62,1,-35,"minecraft:anvil"],[-58,1,-35,"minecraft:smithing_table"],[-54,1,-35,"minecraft:blast_furnace"],[58,1,49,"minecraft:anvil"],[62,1,49,"minecraft:grindstone"]])townSetBlock(d,x,y,z,id);
+    yield* townFillGen(d,-90,0,35,-45,0,85,"minecraft:dirt");
+    for(let x=-88;x<=-47;x++)for(let z=38;z<=82;z++){townSetBlock(d,x,0,z,x%7===0?"minecraft:water":"minecraft:farmland");if((x+z)%180===0)yield;}
+    for(const p of [[-82,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])yield*buildTownTreeGen(d,p[0],p[1]);
+    for(const p of [[-12,-12],[-12,12],[12,-12],[12,12],[-24,-20],[24,-20],[-24,20],[24,20]])yield*buildTownBenchGen(d,p[0],p[1]);
+    for(const z of [-80,-60,-36,36,60,80]){yield*buildTownLampGen(d,-4,z);yield*buildTownLampGen(d,4,z);}
+    for(const x of [-80,-60,-36,36,60,80]){yield*buildTownLampGen(d,x,-4);yield*buildTownLampGen(d,x,4);}
+    for(const [x,z,id] of [[23,38,"minecraft:cornflower"],[27,38,"minecraft:poppy"],[31,38,"minecraft:azure_bluet"],[35,38,"minecraft:dandelion"],[23,44,"minecraft:oxeye_daisy"],[35,44,"minecraft:allium"]]){
+      townSetBlock(d,x,0,z,"minecraft:dirt");townSetBlock(d,x,1,z,id);}
+    spawnTownNpc(d,"mineral",38,-22,"광물상");spawnTownNpc(d,"seeds",58,-22,"농산물상");
+    spawnTownNpc(d,"food",38,34,"음식상");spawnTownNpc(d,"general",58,34,"잡화상");
+    spawnTownNpc(d,"inn",0,54,"여관 주인");spawnTownNpc(d,"repair",66,58,"수리 담당");spawnTownNpc(d,"guild",0,-40,"길드 안내원");
+    world.setDynamicProperty(TOWN_BASE_Y_KEY,0);world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,8);world.setDynamicProperty(TOWN_GENERATED_KEY,true);
+    console.warn("[Town] v8 마을 생성 완료");
+  }finally{for(const id of ids)try{world.tickingAreaManager.removeTickingArea(id);}catch(e){console.warn("[TownLoader] "+id+" 반환 실패 "+e);}TOWN_GENERATION_RUNNING=false;}
 }
-
-function findTownSurfaceY(dimension) { return 0; }
-function startTownGeneration() {
-  try {
-    if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
-      TOWN_BASE_Y = 0;
-      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) < 7) {
-        const dimension = world.getDimension("overworld");
-        system.runTimeout(() => {
-          try { applyTownMedievalStyleUpgrade(dimension); }
-          catch (error) { console.warn(`[Town] 외관 업그레이드 실패: ${error}`); }
-        }, 80);
-      }
-      return;
-    }
-    if (TOWN_GENERATION_RUNNING) return;
-    TOWN_GENERATION_RUNNING = true;
-    const dimension = world.getDimension("overworld");
-    // 생성 중 오류가 나면 다음 접속 때 재시도할 수 있도록 마지막에 완료 플래그를 기록한다.
-    system.runTimeout(() => {
-      try {
-        TOWN_BASE_Y = 0;
-        world.setDynamicProperty(TOWN_BASE_Y_KEY, 0);
-        buildTownGenerator();
-        applyTownMedievalStyleUpgrade(dimension);
-      } catch (error) {
-        TOWN_GENERATION_RUNNING = false;
-        console.warn(`[Town] 마을 생성 실패: ${error}`);
-      }
-    }, 60);
-  } catch (error) {
-    console.warn(`[Town] 생성 예약 실패: ${error}`);
+function findTownSurfaceY(d){return townFindGroundY(d,0,0);}
+function startTownGeneration(){
+  if(TOWN_GENERATION_RUNNING)return;
+  if(typeof VOLCANO_REPAIR_COMPLETE!=="undefined"&&!VOLCANO_REPAIR_COMPLETE){
+    if(!TOWN_WAITING_FOR_VOLCANO){TOWN_WAITING_FOR_VOLCANO=true;system.runTimeout(()=>{TOWN_WAITING_FOR_VOLCANO=false;startTownGeneration();},100);}return;
   }
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=8&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  TOWN_GENERATION_RUNNING=true;const d=world.getDimension("overworld");
+  const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
+  const areas=[[-112,-1,-112,-1],[0,111,-112,-1],[-112,-1,0,111],[0,111,0,111]];
+  (async()=>{const created=[];try{for(let i=0;i<4;i++){const a=areas[i],id=ids[i];
+    try{world.tickingAreaManager.removeTickingArea(id);}catch{}
+    await world.tickingAreaManager.createTickingArea(id,{dimension:d,from:{x:a[0],y:-64,z:a[2]},to:{x:a[1],y:319,z:a[3]}});created.push(id);}
+    console.warn("[TownLoader] 마을 청크 4구역 로딩 완료");system.runJob(generateTownWorld(d,created));
+  }catch(e){for(const id of created)try{world.tickingAreaManager.removeTickingArea(id);}catch{}TOWN_GENERATION_RUNNING=false;console.warn("[TownLoader] 로딩 실패 "+e);}})();
 }
 
 function teleportToTown(player) {
