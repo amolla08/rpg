@@ -105,6 +105,7 @@ const behaviorPack = new AdmZip();
 behaviorPack.addFile("manifest.json", Buffer.from(JSON.stringify(behaviorManifest, null, 2) + "\n"));
 behaviorPack.addLocalFile(path.join(root, "main.js"), "scripts");
 addDirectory(behaviorPack, path.join(root, "blocks"), "blocks");
+addDirectory(behaviorPack, path.join(root, "items"), "items");
 addDirectory(behaviorPack, path.join(root, "loot_tables"), "loot_tables");
 behaviorPack.writeZip(behaviorPackPath);
 
