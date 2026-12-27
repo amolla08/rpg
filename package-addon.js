@@ -17,6 +17,11 @@ const expectedOreIds = [
   "rpg:abyss_crystal_ore", "rpg:ancient_ore", "rpg:demon_ore",
   "rpg:flame_stone_ore", "rpg:magic_crystal_ore", "rpg:sunstone_ore"
 ];
+const expectedItemIds = [
+  "rpg:abyss_crystal", "rpg:ancient_metal", "rpg:demon_metal",
+  "rpg:flame_stone", "rpg:geothermal_crystal", "rpg:ash_crystal",
+  "rpg:magic_crystal", "rpg:sunstone"
+];
 
 function ensureFile(file) {
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -103,6 +108,9 @@ verifyMcpack(behaviorPackPath, [
   "manifest.json", "scripts/main.js",
   "blocks/abyss_crystal_ore.json", "blocks/ancient_ore.json", "blocks/demon_ore.json",
   "blocks/flame_stone_ore.json", "blocks/magic_crystal_ore.json", "blocks/sunstone_ore.json",
+  "items/abyss_crystal.json", "items/ancient_metal.json", "items/demon_metal.json",
+  "items/flame_stone.json", "items/geothermal_crystal.json", "items/ash_crystal.json",
+  "items/magic_crystal.json", "items/sunstone.json",
   "loot_tables/blocks/no_drop.json"
 ]);
 verifyMcpack(resourcePackPath, ["manifest.json", "blocks.json", "textures/terrain_texture.json", "textures/item_texture.json"]);
