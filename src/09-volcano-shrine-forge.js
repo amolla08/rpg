@@ -74,7 +74,7 @@ function* generateVolcanoShrineAndForge(dimension) {
   for (let dx = -17; dx <= 17; dx++) {
     for (let dz = -17; dz <= 17; dz++) {
       if (Math.abs(dx) + Math.abs(dz) > 31) continue;
-      if (dx === 0 && dz === 0) continue;
+      if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) continue;
       const edge = Math.abs(dx) === 17 || Math.abs(dz) === 17;
       const type = edge ? "minecraft:cracked_polished_blackstone_bricks"
         : ((dx + dz) % 7 === 0 ? "minecraft:polished_blackstone" : "minecraft:polished_blackstone_bricks");
@@ -103,14 +103,20 @@ function* generateVolcanoShrineAndForge(dimension) {
       if (count % 200 === 0) yield;
     }
   }
-  for (let dx = -2; dx <= 2; dx++) {
-    for (let dz = -2; dz <= 2; dz++) {
-      if (Math.abs(dx) === 2 || Math.abs(dz) === 2) {
+  for (let dx = -4; dx <= 4; dx++) {
+    for (let dz = -4; dz <= 4; dz++) {
+      if (Math.abs(dx) === 4 || Math.abs(dz) === 4) {
         put(cx + dx, shrineY + 1, cz + dz, "minecraft:polished_blackstone_bricks");
       }
     }
   }
-  put(cx, shrineY + 1, cz, "minecraft:lava");
+  // Broad 7x7 source-lava basin instead of a single exposed lava block.
+  for (let dx = -3; dx <= 3; dx++) {
+    for (let dz = -3; dz <= 3; dz++) {
+      put(cx + dx, shrineY + 1, cz + dz, "minecraft:lava");
+      if (count % 200 === 0) yield;
+    }
+  }
 
   // 4. 분화구 가장자리에서 신전으로 이어지는 3블록 폭 다리
   for (let x = cx + 18; x <= cx + 47; x++) {
@@ -180,6 +186,25 @@ function* generateVolcanoShrineAndForge(dimension) {
   put(BLACKSMITH_FORGE.x,forgeFloorY+2,BLACKSMITH_FORGE.z,"minecraft:smithing_table");
   for(let x=forgeMinX+2;x<=forgeMaxX-2;x+=4)for(let z=forgeMinZ+2;z<=forgeMaxZ-2;z+=4)
     put(x,forgeCeilingY-1,z,"minecraft:sea_lantern");
+
+  // Forge chamber interior: buttressed pillars, display plinths and wall storage.
+  for(const [px,pz] of [[694,694],[706,694],[694,706],[706,706]]){
+    for(let y=forgeFloorY+1;y<=forgeFloorY+10;y++)
+      put(px,y,pz,y%4===0?"minecraft:chiseled_polished_blackstone":"minecraft:polished_blackstone_bricks");
+    put(px,forgeFloorY+11,pz,"minecraft:polished_blackstone");
+  }
+  // Floor inlay frames the existing central workstation without blocking access.
+  for(const [dx,dz] of [[-3,0],[3,0],[0,-3],[0,3],[-2,-2],[2,-2],[-2,2],[2,2]])
+    put(BLACKSMITH_FORGE.x+dx,forgeFloorY,BLACKSMITH_FORGE.z+dz,"minecraft:chiseled_polished_blackstone");
+  for(const [x,z] of [[694,698],[694,702],[706,698],[706,702]]){
+    put(x,forgeFloorY+1,z,"minecraft:barrel");
+    put(x,forgeFloorY+2,z,"minecraft:polished_blackstone_brick_wall");
+  }
+  for(const [x,z] of [[696,696],[704,696],[696,704],[704,704]]){
+    put(x,forgeFloorY+1,z,"minecraft:polished_blackstone_bricks");
+    put(x,forgeFloorY+2,z,"minecraft:gold_block");
+    put(x,forgeFloorY+3,z,"minecraft:chiseled_polished_blackstone");
+  }
 
   // B. 용암통로방: 중앙 용암통로 동쪽에 수평 연결한다.
   for(let x=lavaRoom.minX;x<=lavaRoom.maxX;x++)for(let z=lavaRoom.minZ;z<=lavaRoom.maxZ;z++){
