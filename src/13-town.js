@@ -496,9 +496,14 @@ function* buildTownWallAndMoatGen(d) {
           (Math.abs(z) <= 3 && Math.abs(x) >= 103);
         townSetBlock(d, x, TOWN_BASE_Y - 2, z, "minecraft:stone_bricks");
         if (bridge) {
+          // A full-width stone-brick deck crosses the five-block-wide moat.
           townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
           townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:air");
           townSetBlock(d, x, TOWN_BASE_Y + 1, z, "minecraft:air");
+          // Low stone-brick-wall railings run along both long edges.
+          const railing = (Math.abs(z) === 3 && Math.abs(x) >= 106) ||
+            (Math.abs(x) === 3 && Math.abs(z) >= 106);
+          if (railing) townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:stone_brick_wall");
         } else {
           townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:water");
           townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:water");
@@ -507,7 +512,7 @@ function* buildTownWallAndMoatGen(d) {
       }
     }
   }
-  console.warn("[TownDefense] 마을 성벽과 해자 생성 완료");
+  console.warn("[TownDefense] 마을 성벽, 해자, 네 방향 돌다리 및 난간 생성 완료");
 }
 
 function* buildTownTreeGen(d,x,z){
@@ -520,7 +525,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v31 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v32 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
@@ -558,9 +563,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,31);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,32);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v31 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v32 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -587,7 +592,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=31&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=32&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -630,7 +635,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
-        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 31) {
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 32) {
       try { teleportToTown(player); } catch {}
       return;
     }
