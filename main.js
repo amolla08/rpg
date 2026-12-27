@@ -4190,8 +4190,8 @@ function townSetBlock(d,x,y,z,id){
 }
 function townSetDoor(d,x,y,z,typeId,direction){
   try{
-    const lower=BlockPermutation.resolve(typeId,{"minecraft:cardinal_direction":direction,open_bit:0,door_hinge_bit:0,upper_block_bit:0});
-    const upper=BlockPermutation.resolve(typeId,{"minecraft:cardinal_direction":direction,open_bit:0,door_hinge_bit:0,upper_block_bit:1});
+    const lower=BlockPermutation.resolve(typeId,{"minecraft:cardinal_direction":direction,open_bit:false,door_hinge_bit:false,upper_block_bit:false});
+    const upper=BlockPermutation.resolve(typeId,{"minecraft:cardinal_direction":direction,open_bit:false,door_hinge_bit:false,upper_block_bit:true});
     d.getBlock({x,y,z}).setPermutation(lower);
     d.getBlock({x,y:y+1,z}).setPermutation(upper);
     return true;
@@ -4257,11 +4257,11 @@ function* clearLegacyTownBuildingsGen(d){
   const boxes=[
     [-22,1,-78,22,78,-44],       // previous belfry
     [28,1,-54,77,42,-18],       // previous great hall
-    [-86,1,-58,-39,35,-19],     // previous manor and rotated tavern footprint
+    [-86,1,-60,-39,35,-19],     // previous manor and rotated tavern footprint
     [38,1,4,72,51,35],          // previous noble house
     [27,1,33,83,35,67],         // previous tithe barn
     [-23,1,-20,23,34,20],       // previous central fountain/square
-    [40,1,0,66,30,25],         // bakery footprint including rotated placement
+    [40,1,-3,66,30,25],        // bakery footprint including rotated placement
     [-8,1,42,8,32,54],
     [30,1,-35,46,24,-21],
     [50,1,-35,66,24,-21],
@@ -4280,8 +4280,8 @@ function* placeTownOlivaresStructuresGen(d){
   const structures=[
     {id:"rpg:market_square",x:-20,z:-17,width:41,depth:35},
     {id:"rpg:guildhall",x:30,z:-51,width:31,depth:17},
-    {id:"rpg:corner_tavern",x:-78,z:-56,width:22,depth:33,rotation:"Rotate90"},
-    {id:"rpg:bakery",x:43,z:1,width:21,depth:23,rotation:"Rotate90"},
+    {id:"rpg:corner_tavern",x:-78,z:-58,width:22,depth:33,rotation:"Rotate90"},
+    {id:"rpg:bakery",x:43,z:-2,width:21,depth:23,rotation:"Rotate90"},
     {id:"rpg:blacksmith_forge",x:30,z:37,width:33,depth:20,rotation:"Rotate180"}
   ];
   const available=new Set(world.structureManager.getPackStructureIds());
@@ -4302,7 +4302,7 @@ function* buildTownInnInteriorGen(d) {
   // Corner Tavern's imported model has an empty ground-floor interior.
   // Its local coordinates are transformed with the same 90-degree rotation as the structure.
   const place=(lx,y,lz,type)=>{
-    const x=-78+(21-lz),z=-56+lx;
+    const x=-78+(21-lz),z=-58+lx;
     townSetBlock(d,x,y,z,type);
   };
   for(const [x,z] of [[10,5],[16,5],[7,14]]){
@@ -4441,7 +4441,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v29 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v30 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* placeTownOlivaresStructuresGen(d);
     yield* buildTownInnInteriorGen(d);
@@ -4478,9 +4478,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,29);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,30);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v29 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v30 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4507,7 +4507,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=29&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=30&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -4550,7 +4550,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
-        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 29) {
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 30) {
       try { teleportToTown(player); } catch {}
       return;
     }
