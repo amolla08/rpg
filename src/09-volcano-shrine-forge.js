@@ -1,7 +1,7 @@
 const BLACKSMITH_FORGE = {
   x: 700,
   z: 700,
-  floorY: 180,
+  floorY: 80,
   interiorWidth: 13,
   interiorHeight: 14
 };
@@ -32,9 +32,6 @@ const VOLCANO_ROOM_DOOR = {
   height: 4, open: false
 };
 
-const VOLCANO_DOOR_CONTROL_LODESTONE = {
-  x: 701, y: VOLCANO_FORGE_AREA.floorY + 1, z: 700
-};
 const VOLCANO_FORGE_ENTRY_LODESTONE = {
   x: 717, y: VOLCANO_FORGE_AREA.floorY + 1, z: 700
 };
@@ -142,10 +139,8 @@ function* generateVolcanoShrineAndForge(dimension) {
 
   console.warn("[VolcanoStructure] 지하 강화 구역 v2 재건 시작");
 
-  // 기존 강화방 위치와 구형 지하 통로를 비운다.
-  for(let x=693;x<=707;x++)for(let z=693;z<=707;z++)for(let y=180;y<=217;y++){
-    put(x,y,z,"minecraft:air"); if(count%200===0)yield;
-  }
+  // 기존 던전과 겹치던 강화방 흔적은 던전 생성 전에 정리했다.
+  // 여기서는 던전 내부를 지우지 않는다.
   // 구형 방과 통로를 제거하되 신전으로 이어지는 다리 블록은 보존한다.
   for(let x=698;x<=736;x++)for(let z=695;z<=705;z++)for(let y=202;y<=shrineY-1;y++){
     const bridgeY=x>=cx+18&&x<=cx+47?Math.floor(shrineY-((x-(cx+18))/29)*4):-999;
@@ -193,8 +188,6 @@ function* generateVolcanoShrineAndForge(dimension) {
   // 용암통로 바닥. 플레이어가 바닥에 내려서 측면 자동문으로 나간다.
   for(let x=shaftX-2;x<=shaftX+2;x++)for(let z=shaftZ-2;z<=shaftZ+2;z++)
     put(x,roomFloorY,z,"minecraft:polished_blackstone_bricks");
-  // 대장장이 Lv.25 이상이 접근 제어를 활성화하는 자석석.
-  put(VOLCANO_DOOR_CONTROL_LODESTONE.x,VOLCANO_DOOR_CONTROL_LODESTONE.y,VOLCANO_DOOR_CONTROL_LODESTONE.z,"minecraft:lodestone");
   // 수직 용암통로에서 용암통로방으로 나가는 측면 자동문.
   for(let z=VOLCANO_AUTO_DOOR.z-1;z<=VOLCANO_AUTO_DOOR.z+1;z++)
     for(let y=VOLCANO_AUTO_DOOR.y;y<VOLCANO_AUTO_DOOR.y+VOLCANO_AUTO_DOOR.height;y++)
