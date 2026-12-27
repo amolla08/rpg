@@ -8,6 +8,7 @@ const TOWN_HALF_SIZE = 100;
 let TOWN_BASE_Y = 0;
 let TOWN_GENERATION_RUNNING = false;
 let TOWN_WAITING_FOR_VOLCANO = false;
+let TOWN_GENERATION_RETRY_COUNT = 0;
 const TOWN_MONEY_KEY = "rpg_player_money_v1";
 const TOWN_FIRST_JOB_KEY = "rpg_first_job_reward_v1";
 const TOWN_GENERATED_KEY = "rpg_town_generated_v1";
@@ -375,7 +376,7 @@ function* buildBelfryGen(d){
       townSetBlock(d,x1,y,z,"minecraft:glass_pane");
       townSetBlock(d,x2,y,z,"minecraft:glass_pane");
     }
-    townSetBlock(d,x1,y=8,z,"minecraft:smooth_sandstone");
+    townSetBlock(d,x1,8,z,"minecraft:smooth_sandstone");
     townSetBlock(d,x2,8,z,"minecraft:smooth_sandstone");
   }
   for(const x of [-12,-6,0,6,12]){
@@ -758,8 +759,12 @@ function* buildTitheBarnGen(d){
 function* buildTownFountainGen(d){
   yield* townFillGen(d,-9,1,-9,9,12,9,"minecraft:air");
   yield* townFillGen(d,-8,0,-8,8,0,8,"minecraft:polished_andesite");
+  // Continuous raised basin rim: the water channel stays enclosed on every side.
   for(let x=-7;x<=7;x++)for(let z=-7;z<=7;z++){
-    if(Math.max(Math.abs(x),Math.abs(z))===7)townSetBlock(d,x,1,z,"minecraft:stone_bricks");
+    if(Math.max(Math.abs(x),Math.abs(z))===7){
+      // The rim rises above the fountain's highest water level.
+      for(let y=1;y<=9;y++)townSetBlock(d,x,y,z,"minecraft:stone_bricks");
+    }
     if(Math.max(Math.abs(x),Math.abs(z))===6)townSetBlock(d,x,1,z,"minecraft:water");
   }
   yield* townFillGen(d,-1,2,-1,1,7,1,"minecraft:polished_andesite");
@@ -835,9 +840,21 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"repair",64,52,"수리 담당");
     spawnTownNpc(d,"guild",0,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,10);
+    TOWN_GENERATION_RETRY_COUNT = 0;
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,11);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 건축물 기반 마을 v10 생성 완료");
+    console.warn("[Town] Olivares 건축물 기반 마을 v11 생성 완료");
+  }catch(error){
+    try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
+    console.warn("[Town] 마을 생성 중단: "+error);
+    if(TOWN_GENERATION_RETRY_COUNT<3){
+      TOWN_GENERATION_RETRY_COUNT++;
+      console.warn("[Town] 10초 후 전체 생성 재시도 ("+TOWN_GENERATION_RETRY_COUNT+"/3)");
+      system.runTimeout(()=>startTownGeneration(),200);
+    }else{
+      console.warn("[Town] 자동 재시도 한도 초과. 다음 재접속 시 다시 시도합니다.");
+      TOWN_GENERATION_RETRY_COUNT=0;
+    }
   }finally{
     for(const id of ids)try{world.tickingAreaManager.removeTickingArea(id);}catch(e){console.warn("[TownLoader] "+id+" 반환 실패 "+e);}
     TOWN_GENERATION_RUNNING=false;

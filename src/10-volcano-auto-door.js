@@ -19,13 +19,13 @@ function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
 function generateVolcanoAutoDoor(dimension) {
   setVolcanoDoorState(dimension, false);
   setVolcanoRoomDoorState(dimension, false);
-  console.warn("[VolcanoDoor] 천장형 자동 해치와 측면 자동문 초기화 완료");
+  console.warn("[VolcanoDoor] 용암통로 측면 자동문과 자석석방 레버문 초기화 완료");
 }
 
 function setVolcanoRoomDoorState(dimension, open) {
   const door = VOLCANO_ROOM_DOOR;
   let failed = 0;
-  for (let x = 727; x <= 728; x++) {
+  for (let x = door.x; x <= door.x + 1; x++) {
     for (let z = door.z - 1; z <= door.z + 1; z++) {
       for (let y = door.y; y < door.y + door.height; y++) {
         if (!volcanoDoorSetBlock(dimension, x, y, z,
@@ -44,7 +44,7 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   const player = event.player;
   if (!block || !player || block.typeId !== "minecraft:lever") return;
   const p = block.location;
-  if (p.x !== 719 || p.y !== BLACKSMITH_FORGE.floorY + 1 || p.z !== 700) return;
+  if (p.x !== 710 || p.y !== VOLCANO_FORGE_AREA.floorY + 1 || p.z !== 700) return;
   const next = !VOLCANO_ROOM_DOOR.open;
   if (setVolcanoRoomDoorState(player.dimension, next)) {
     player.sendMessage(next
@@ -55,30 +55,37 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   }
 });
 
-// 자석석을 활성화할 수 있는 플레이어는 대장장이 Lv.25 이상뿐이다.
-// 최초 활성화 후 천장 해치가 자동으로 작동한다.
+// 용암통로 바닥의 제어 자석석: 대장장이 Lv.25 이상이 처음 활성화하면 자동문이 작동한다.
 world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   const player = event.player;
   const block = event.block;
   if (!player || !block || block.typeId !== "minecraft:lodestone") return;
-  if (block.location.x !== 732 ||
-      block.location.y !== BLACKSMITH_FORGE.floorY + 1 ||
-      block.location.z !== 700) return;
-
+  const p = block.location;
+  if (p.x !== VOLCANO_DOOR_CONTROL_LODESTONE.x || p.y !== VOLCANO_DOOR_CONTROL_LODESTONE.y || p.z !== VOLCANO_DOOR_CONTROL_LODESTONE.z) return;
   if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
-    player.sendMessage("§c대장장이 Lv.25 이상만 자석석을 활성화할 수 있습니다.");
+    player.sendMessage("§c대장장이 Lv.25 이상만 자동문을 활성화할 수 있습니다.");
     return;
   }
-
   VOLCANO_AUTO_DOOR.activated = true;
-  try { world.setDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY, true); } catch (error) { console.warn("[VolcanoDoor] 활성화 상태 저장 실패: " + error); }
-  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다. 천장 해치가 작동합니다.");
+  try { world.setDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY, true); }
+  catch (error) { console.warn("[VolcanoDoor] 활성화 상태 저장 실패: " + error); }
+  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다. 자동문이 작동합니다.");
+});
+
+// 자석석방의 별도 입구 자석석: 대장장이 Lv.25 이상이면 강화방으로 즉시 이동한다.
+world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+  const player = event.player;
+  const block = event.block;
+  if (!player || !block || block.typeId !== "minecraft:lodestone") return;
+  const p = block.location;
+  if (p.x !== VOLCANO_FORGE_ENTRY_LODESTONE.x || p.y !== VOLCANO_FORGE_ENTRY_LODESTONE.y || p.z !== VOLCANO_FORGE_ENTRY_LODESTONE.z) return;
+  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
+    player.sendMessage("§c대장장이 Lv.25 이상만 강화방으로 이동할 수 있습니다.");
+    return;
+  }
   try {
-    player.teleport({
-      x: BLACKSMITH_FORGE.x + 6.5,
-      y: BLACKSMITH_FORGE.floorY + 1,
-      z: BLACKSMITH_FORGE.z + 6.5
-    }, { dimension: world.getDimension("overworld") });
+    player.teleport({ x: BLACKSMITH_FORGE.x + 6.5, y: BLACKSMITH_FORGE.floorY + 1, z: BLACKSMITH_FORGE.z + 6.5 },
+      { dimension: world.getDimension("overworld") });
     player.sendMessage("§6[화산 신전] §f강화방으로 이동했습니다.");
   } catch (error) {
     player.sendMessage("§c강화방 이동에 실패했습니다.");
@@ -124,7 +131,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
 });
 
 // ========================================
-// 천장형 자동 해치 접근 감지
+// 자석석 활성화 후 측면 자동문 접근 감지
 // ========================================
 let volcanoDoorControllerStarted = false;
 
@@ -143,24 +150,26 @@ function startVolcanoAutoDoorController(dimension) {
       const p = player.location;
       return Math.abs(p.x - door.x) <= 2 &&
         Math.abs(p.z - door.z) <= 2 &&
-        p.y >= door.y - 3 && p.y <= door.y + 4;
+        p.y >= door.y - 2 && p.y <= door.y + door.height + 2;
     });
     if (playerNearHatch && !door.open) setVolcanoDoorState(dimension, true);
     else if (!playerNearHatch && door.open) setVolcanoDoorState(dimension, false);
   }, 1);
-  console.warn("[VolcanoDoor] 활성화 후 접근 감지형 천장 해치 시작");
+  console.warn("[VolcanoDoor] 접근 감지형 측면 자동문 시작");
 }
 
 function setVolcanoDoorState(dimension, open) {
   const door = VOLCANO_AUTO_DOOR;
   let failed = 0;
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dz = -1; dz <= 1; dz++) {
-      if (!volcanoDoorSetBlock(dimension, door.x + dx, door.y, door.z + dz,
-        open ? door.openBlock : door.closedBlock)) failed++;
+  for (let x = door.x; x <= door.x + 1; x++) {
+    for (let z = door.z - 1; z <= door.z + 1; z++) {
+      for (let y = door.y; y < door.y + door.height; y++) {
+        if (!volcanoDoorSetBlock(dimension, x, y, z,
+          open ? door.openBlock : door.closedBlock)) failed++;
+      }
     }
   }
   if (!failed) door.open = open;
-  else console.warn("[VolcanoDoor] 천장 해치 변경 실패 " + failed + "블록");
+  else console.warn("[VolcanoDoor] 측면 자동문 변경 실패 " + failed + "블록");
   return failed === 0;
 }
