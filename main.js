@@ -2729,12 +2729,14 @@ function isInsideBlacksmithForge(location) {
 
 function* generateVolcanoShrineAndForge(dimension) {
   let count = 0;
+  let failedWrites = 0;
   const put = (x, y, z, type) => {
     try {
       const block = dimension.getBlock({ x, y, z });
-      if (block) block.setType(type);
+      if (!block) { failedWrites++; return; }
+      block.setType(type);
     } catch (error) {
-      // 청크/높이 접근 실패
+      failedWrites++;
     }
     count++;
   };
@@ -3130,7 +3132,9 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
     put(732 + dx, accessFloorY + 1 + dy, 700 + dz, "minecraft:air");
   }
 
-  console.warn("[BlacksmithForge] 용암통로 아래 천장 해치·레버식 오른쪽 문·자석석방 생성 완료");
+  console.warn(failedWrites
+    ? `[VolcanoStructure] 생성 중 블록 접근 실패 ${failedWrites}회. 청크 로더/접근 범위를 확인해야 합니다.`
+    : "[VolcanoStructure] 용암통로 아래 천장 해치·레버식 오른쪽 문·자석석방 생성 완료");
   generateVolcanoAutoDoor(dimension);
   startVolcanoAutoDoorController(dimension);
   console.warn("[VolcanoStructure] 공중 신전 및 전용 강화방 생성 완료");
@@ -3140,14 +3144,30 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
 // 화산 자동문 생성
 // ========================================
 
+function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
+  try {
+    const block = dimension.getBlock({ x, y, z });
+    if (!block) {
+      console.warn(`[VolcanoDoor] 블록 접근 실패: ${x}, ${y}, ${z}`);
+      return false;
+    }
+    block.setType(typeId);
+    return true;
+  } catch (error) {
+    console.warn(`[VolcanoDoor] 블록 변경 실패(${x}, ${y}, ${z}): ${error}`);
+    return false;
+  }
+}
+
 function generateVolcanoAutoDoor(dimension) {
   const door = VOLCANO_AUTO_DOOR;
+  let failed = 0;
   for (let dx = -1; dx <= 1; dx++) {
     for (let dz = -1; dz <= 1; dz++) {
-      dimension.getBlock({ x: door.x + dx, y: door.y, z: door.z + dz })
-        ?.setType(door.closedBlock);
+      if (!volcanoDoorSetBlock(dimension, door.x + dx, door.y, door.z + dz, door.closedBlock)) failed++;
     }
   }
+  if (failed) console.warn(`[VolcanoDoor] 해치 설치 실패 ${failed}개`);
   setVolcanoDoorState(dimension, false);
   setVolcanoRoomDoorState(dimension, false);
   console.warn("[VolcanoDoor] 용암통로방 천장형 자동 해치 생성 완료");
@@ -3158,8 +3178,7 @@ function setVolcanoRoomDoorState(dimension, open) {
   for (let x = 727; x <= 728; x++) {
     for (let z = door.z - 1; z <= door.z + 1; z++) {
       for (let y = door.y; y < door.y + door.height; y++) {
-        dimension.getBlock({ x, y, z })
-          ?.setType(open ? "minecraft:air" : "minecraft:polished_blackstone_bricks");
+        volcanoDoorSetBlock(dimension, x, y, z, open ? "minecraft:air" : "minecraft:polished_blackstone_bricks");
       }
     }
   }
@@ -3812,21 +3831,20 @@ let volcanoRepairStarted = false;
 
 function startVolcanoRepair() {
   if (volcanoRepairStarted) return;
-
   volcanoRepairStarted = true;
-
   console.warn("[VolcanoRepair] 화산 생성 및 보수 준비 시작");
-
   removeVolcanoChunks();
-
   system.runTimeout(() => {
-    loadVolcanoChunks();
-
+    const ready = loadVolcanoChunks();
+    if (!ready) {
+      volcanoRepairStarted = false;
+      console.warn("[VolcanoRepair] 청크 로더 설치가 확인되지 않아 생성 작업을 중단했습니다.");
+      return;
+    }
     system.runTimeout(() => {
       console.warn("[VolcanoRepair] 화산 생성 작업 시작");
       system.runJob(generateVolcano());
     }, 200);
-
   }, 40);
 }
 // ========================================
@@ -3843,49 +3861,31 @@ system.runTimeout(() => {
 
 function loadVolcanoChunks() {
   const dimension = world.getDimension("overworld");
-
-const ranges = [
-  [464, 623, 464, 623],
-  [624, 783, 464, 623],
-  [784, 943, 464, 623],
-
-  [464, 623, 624, 783],
-  [624, 783, 624, 783],
-  [784, 943, 624, 783],
-
-  [464, 623, 784, 943],
-  [624, 783, 784, 943],
-  [784, 943, 784, 943]
-];
-
-
+  let ready = true;
+  const ranges = [
+    [464, 623, 464, 623], [624, 783, 464, 623], [784, 943, 464, 623],
+    [464, 623, 624, 783], [624, 783, 624, 783], [784, 943, 624, 783],
+    [464, 623, 784, 943], [624, 783, 784, 943], [784, 943, 784, 943]
+  ];
   for (let i = 0; i < ranges.length; i++) {
     const [x1, x2, z1, z2] = ranges[i];
-
     try {
-      const result = dimension.runCommand(
-        `tickingarea add ${x1} -64 ${z1} ${x2} 319 ${z2} volcano_${i + 1} true`
-      );
-
-      console.warn(
-        `[VolcanoLoader] ${i + 1}번 구역 결과: ` +
-        `successCount=${result?.successCount}, ` +
-        `statusMessage=${result?.statusMessage}`
-);
+      const result = dimension.runCommand(`tickingarea add ${x1} -64 ${z1} ${x2} 319 ${z2} volcano_${i + 1} true`);
+      console.warn(`[VolcanoLoader] ${i + 1}번 구역: successCount=${result?.successCount}, status=${result?.statusMessage}`);
+      if (typeof result?.successCount === "number" && result.successCount < 1) ready = false;
     } catch (error) {
+      ready = false;
       console.warn(`[VolcanoLoader] ${i + 1}번 구역 오류: ${error}`);
     }
   }
- try {
-  const result = dimension.runCommand("tickingarea list");
-
-  console.warn(
-    "[VolcanoLoader] 청크 로더 목록: " +
-    String(result?.statusMessage ?? "응답 메시지 없음")
-  );
-} catch (error) {
-  console.warn("[VolcanoLoader] 목록 확인 실패: " + error);
-}
+  try {
+    const result = dimension.runCommand("tickingarea list");
+    console.warn("[VolcanoLoader] 로더 목록: " + String(result?.statusMessage ?? "응답 메시지 없음"));
+  } catch (error) {
+    ready = false;
+    console.warn("[VolcanoLoader] 목록 확인 실패: " + error);
+  }
+  return ready;
 }
 
 // ========================================
@@ -4387,6 +4387,15 @@ function townFill(dimension, x1, y1, z1, x2, y2, z2, typeId) {
     }
   }
 }
+function townFindGroundY(dimension, x, z) {
+  for (let y = TOWN_BASE_Y + 12; y >= TOWN_BASE_Y - 12; y--) {
+    try {
+      const block = dimension.getBlock({ x, y, z });
+      if (block && !["minecraft:air","minecraft:cave_air","minecraft:void_air","minecraft:water","minecraft:lava"].includes(block.typeId)) return y;
+    } catch {}
+  }
+  return TOWN_BASE_Y - 1;
+}
 function buildTownRoad(dimension, x1, z1, x2, z2, width = 5) {
   const half = Math.floor(width / 2);
   const minX = x1 === x2 ? x1 - half : Math.min(x1, x2);
@@ -4395,8 +4404,9 @@ function buildTownRoad(dimension, x1, z1, x2, z2, width = 5) {
   const maxZ = z1 === z2 ? z1 + half : Math.max(z1, z2);
   for (let x = minX; x <= maxX; x++) {
     for (let z = minZ; z <= maxZ; z++) {
-      townSetBlock(dimension, x, TOWN_BASE_Y, z, "minecraft:stone_bricks");
-      townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:air");
+      const roadY = townFindGroundY(dimension, x, z) + 1;
+      townSetBlock(dimension, x, roadY, z, "minecraft:stone_bricks");
+      for (let y = roadY + 1; y <= roadY + 3; y++) townSetBlock(dimension, x, y, z, "minecraft:air");
     }
   }
 }
@@ -4573,421 +4583,124 @@ function buildTownPlanter(dimension, x, z) {
   townSetBlock(dimension, x + 1, TOWN_BASE_Y + 2, z, "minecraft:poppy");
 }
 
+function townSetRoofStair(dimension, x, y, z, typeId, direction) {
+  try {
+    const block = dimension.getBlock({ x, y, z });
+    if (!block) return;
+    block.setPermutation(BlockPermutation.resolve(typeId, { weirdo_direction: direction }));
+  } catch { townSetBlock(dimension, x, y, z, typeId); }
+}
+function rebuildTownRoof(dimension, cx, cz, width, depth, height, beam, stair) {
+  const x1=cx-Math.floor(width/2), x2=cx+Math.floor(width/2);
+  const z1=cz-Math.floor(depth/2), z2=cz+Math.floor(depth/2);
+  const eave=TOWN_BASE_Y+height;
+  townFill(dimension,x1-2,eave+1,z1-2,x2+2,eave+8,z2+2,"minecraft:air");
+  townFill(dimension,x1-2,eave+1,z1-2,x2+2,eave+1,z2+2,beam);
+  for(let tier=0;tier<Math.ceil((width+4)/2);tier++){
+    const lx=x1-2+tier, rx=x2+2-tier, y=eave+2+tier;
+    if(lx>rx) break;
+    for(let z=z1-2;z<=z2+2;z++){
+      townSetRoofStair(dimension,lx,y,z,stair,0);
+      if(rx!==lx) townSetRoofStair(dimension,rx,y,z,stair,1);
+    }
+  }
+  const ridgeY=eave+2+Math.floor((width+4)/2);
+  townFill(dimension,cx-1,ridgeY,z1-1,cx+1,ridgeY,z2+1,beam);
+  townSetBlock(dimension,cx,ridgeY+1,cz,"minecraft:lantern");
+}
+function rebuildTownClockTower(dimension) {
+  townFill(dimension,8,TOWN_BASE_Y+1,-7,15,TOWN_BASE_Y+27,0,"minecraft:air");
+  townFill(dimension,8,TOWN_BASE_Y+1,-7,15,TOWN_BASE_Y+4,0,"minecraft:stone_bricks");
+  townFill(dimension,9,TOWN_BASE_Y+5,-6,14,TOWN_BASE_Y+15,-1,"minecraft:spruce_planks");
+  for(const [x,z] of [[9,-6],[14,-6],[9,-1],[14,-1]]) townFill(dimension,x,TOWN_BASE_Y+5,z,x,TOWN_BASE_Y+20,z,"minecraft:dark_oak_log");
+  // Four pale stone clock faces; no gold blocks.
+  townFill(dimension,10,TOWN_BASE_Y+9,-7,13,TOWN_BASE_Y+13,-7,"minecraft:calcite");
+  townFill(dimension,10,TOWN_BASE_Y+9,0,13,TOWN_BASE_Y+13,0,"minecraft:calcite");
+  townFill(dimension,8,TOWN_BASE_Y+9,-5,8,TOWN_BASE_Y+13,-2,"minecraft:calcite");
+  townFill(dimension,15,TOWN_BASE_Y+9,-5,15,TOWN_BASE_Y+13,-2,"minecraft:calcite");
+  for(const [x,y,z] of [[11,11,-7],[12,11,-7],[11,12,-7],[11,11,0],[12,11,0],[11,12,0],[8,11,-4],[8,12,-4],[15,11,-4],[15,12,-4]]) townSetBlock(dimension,x,TOWN_BASE_Y+y,z,"minecraft:blackstone");
+  // Open belfry and bell.
+  townFill(dimension,10,TOWN_BASE_Y+16,-5,13,TOWN_BASE_Y+20,-2,"minecraft:air");
+  for(const [x,z] of [[10,-5],[13,-5],[10,-2],[13,-2]]) townFill(dimension,x,TOWN_BASE_Y+16,z,x,TOWN_BASE_Y+20,z,"minecraft:stone_brick_wall");
+  townSetBlock(dimension,11,TOWN_BASE_Y+18,-3,"minecraft:bell");
+  townFill(dimension,8,TOWN_BASE_Y+21,-7,15,TOWN_BASE_Y+21,0,"minecraft:dark_oak_planks");
+  for(let t=0;t<4;t++) townFill(dimension,8+t,TOWN_BASE_Y+22+t,-7+t,15-t,TOWN_BASE_Y+22+t,-t,"minecraft:spruce_stairs");
+  townSetBlock(dimension,11,TOWN_BASE_Y+26,-3,"minecraft:lightning_rod");
+}
 function applyTownMedievalStyleUpgrade(dimension) {
-  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 6) return;
-  // 기존 건물의 위치와 기능은 유지하고, 정면 창문·벽등·목재 장식만 덧붙인다.
-  const fronts = [
-    [0, -40, 0, 8], [0, 54, 0, 6],
-    [38, -23, 5, 5], [58, -23, 5, 5],
-    [38, 33, 5, 5], [58, 33, 5, 5],
-    [-58, -27, 7, 7], [64, 57, 5, 5], [-68, 80, 5, 5]
+  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 7) return;
+  TOWN_BASE_Y=0;
+  world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
+
+  // Rebuild every road over its local ground height.
+  buildTownRoad(dimension,0,16,0,88,5);
+  buildTownRoad(dimension,0,-16,0,-88,5);
+  buildTownRoad(dimension,16,0,88,0,5);
+  buildTownRoad(dimension,-16,0,-88,0,5);
+  buildTownRoad(dimension,-88,-24,88,-24,3);
+  buildTownRoad(dimension,-88,24,88,24,3);
+
+  const buildings=[
+    [0,-48,19,17,8,"minecraft:dark_oak_log","minecraft:spruce_stairs"],
+    [0,48,15,13,6,"minecraft:spruce_log","minecraft:dark_oak_stairs"],
+    [38,-28,13,11,5,"minecraft:dark_oak_log","minecraft:oak_stairs"],
+    [58,-28,13,11,5,"minecraft:spruce_log","minecraft:spruce_stairs"],
+    [38,28,13,11,5,"minecraft:dark_oak_log","minecraft:brick_stairs"],
+    [58,28,13,11,5,"minecraft:oak_log","minecraft:dark_oak_stairs"],
+    [-58,-35,21,17,7,"minecraft:deepslate_bricks","minecraft:deepslate_tile_stairs"],
+    [64,52,13,11,5,"minecraft:dark_oak_log","minecraft:stone_brick_stairs"],
+    [-68,75,13,11,5,"minecraft:oak_log","minecraft:spruce_stairs"]
   ];
-  for (const [cx, z, halfWidth, height] of fronts) {
-    const y = TOWN_BASE_Y + Math.max(3, Math.floor(height / 2));
-    if (halfWidth >= 5) {
-      buildTownWindow(dimension, cx - 3, y, z);
-      buildTownWindow(dimension, cx + 3, y, z);
-    }
-    townSetBlock(dimension, cx, TOWN_BASE_Y + 3, z, "minecraft:lantern");
-    townSetBlock(dimension, cx - halfWidth + 1, TOWN_BASE_Y + 2, z, "minecraft:stripped_spruce_log");
-    townSetBlock(dimension, cx + halfWidth - 1, TOWN_BASE_Y + 2, z, "minecraft:stripped_spruce_log");
-  }
+  for(const row of buildings) rebuildTownRoof(dimension,...row);
+  rebuildTownClockTower(dimension);
 
-  // 주요 도로 가장자리에 일정한 간격으로 가로등을 배치한다.
-  for (const z of [-80, -60, -36, 36, 60, 80]) {
-    buildTownLampPost(dimension, -4, z);
-    buildTownLampPost(dimension, 4, z);
+  // Raised fountain jet: water starts above the basin and cascades into it.
+  townFill(dimension,-5,TOWN_BASE_Y+1,-5,5,TOWN_BASE_Y+10,5,"minecraft:air");
+  townFill(dimension,-5,TOWN_BASE_Y+1,-5,5,TOWN_BASE_Y+1,5,"minecraft:polished_andesite");
+  for(let x=-4;x<=4;x++) for(let z=-4;z<=4;z++){
+    if(Math.abs(x)===4||Math.abs(z)===4){
+      townSetBlock(dimension,x,TOWN_BASE_Y+2,z,"minecraft:stone_bricks");
+      townSetBlock(dimension,x,TOWN_BASE_Y+3,z,"minecraft:stone_brick_wall");
+    } else townSetBlock(dimension,x,TOWN_BASE_Y+2,z,"minecraft:water");
   }
-  for (const x of [-80, -60, -36, 36, 60, 80]) {
-    buildTownLampPost(dimension, x, -4);
-    buildTownLampPost(dimension, x, 4);
-  }
+  townFill(dimension,-1,TOWN_BASE_Y+2,-1,1,TOWN_BASE_Y+3,1,"minecraft:polished_andesite");
+  townSetBlock(dimension,0,TOWN_BASE_Y+8,0,"minecraft:water");
+  for(let y=TOWN_BASE_Y+4;y<=TOWN_BASE_Y+7;y++) townSetBlock(dimension,0,y,0,"minecraft:water");
 
-  // 시장 노점 거리: 상점 기능과 기존 상점 건물은 그대로 유지한다.
-  for (const [cx, wool] of [[23, "minecraft:red_wool"], [30, "minecraft:yellow_wool"], [37, "minecraft:blue_wool"]]) {
-    for (let x = cx - 2; x <= cx + 2; x++) {
-      townSetBlock(dimension, x, TOWN_BASE_Y, -12, "minecraft:spruce_planks");
-      townSetBlock(dimension, x, TOWN_BASE_Y, -8, "minecraft:spruce_planks");
-    }
-    for (let z = -12; z <= -8; z++) {
-      townSetBlock(dimension, cx - 2, TOWN_BASE_Y, z, "minecraft:spruce_planks");
-      townSetBlock(dimension, cx + 2, TOWN_BASE_Y, z, "minecraft:spruce_planks");
-      townSetBlock(dimension, cx - 2, TOWN_BASE_Y + 1, z, "minecraft:oak_fence");
-      townSetBlock(dimension, cx + 2, TOWN_BASE_Y + 1, z, "minecraft:oak_fence");
-    }
-    townFill(dimension, cx - 2, TOWN_BASE_Y + 3, -12, cx + 2, TOWN_BASE_Y + 3, -8, wool);
-    townSetBlock(dimension, cx, TOWN_BASE_Y + 1, -10, "minecraft:barrel");
-    townSetBlock(dimension, cx, TOWN_BASE_Y + 2, -10, "minecraft:lantern");
-  }
-
-  // 작은 정원과 휴식 공간. 농장·수리점·기존 도로 구역은 건드리지 않는다.
-  townFill(dimension, 22, TOWN_BASE_Y, 34, 36, TOWN_BASE_Y, 48, "minecraft:moss_block");
-  for (let x = 24; x <= 34; x += 5) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, 36, "minecraft:oak_leaves");
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, 46, "minecraft:oak_leaves");
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, 41, "minecraft:flowering_azalea_leaves");
-  }
-  for (const [x, z, flower] of [
-    [23, 38, "minecraft:cornflower"], [27, 38, "minecraft:poppy"],
-    [31, 38, "minecraft:azure_bluet"], [35, 38, "minecraft:dandelion"],
-    [23, 44, "minecraft:oxeye_daisy"], [35, 44, "minecraft:allium"]
-  ]) townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, flower);
-  for (const x of [25, 33]) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, 41, "minecraft:spruce_stairs");
-    townSetBlock(dimension, x, TOWN_BASE_Y + 2, 41, "minecraft:lantern");
-  }
-  // 광장 분수 주변을 장식해 중앙 랜드마크를 더 뚜렷하게 만든다.
-  for (const [x, z] of [[-5,-5],[-5,5],[5,-5],[5,5]]) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:stone_brick_stairs");
-    townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:lantern");
-  }
-  for (const [x, z] of [[-7,-7],[-7,7],[7,-7],[7,7]]) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:chiseled_stone_bricks");
-  }
-
-  // 건물 지붕에 처마·굴뚝·깃발을 추가한다. 출입구와 NPC 위치는 비워 둔다.
-  const roofDetails = [
-    [-8,-48,8], [8,-48,8], [-7,48,6], [7,48,6],
-    [32,-28,5], [44,-28,5], [52,-28,5], [64,-28,5],
-    [32,28,5], [44,28,5], [52,28,5], [64,28,5],
-    [-68,-35,7], [-48,-35,7], [58,52,5], [70,52,5],
-    [-74,75,5], [-62,75,5]
-  ];
-  for (const [x, z, h] of roofDetails) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + h + 1, z, "minecraft:dark_oak_slab");
-    townSetBlock(dimension, x, TOWN_BASE_Y + h + 2, z, "minecraft:campfire");
-    townSetBlock(dimension, x, TOWN_BASE_Y + h + 3, z, "minecraft:stone_brick_wall");
-  }
-
-  // 상점 앞 화분과 벽등으로 거리의 생활감을 높인다.
-  for (const [x, z] of [[32,-22],[44,-22],[52,-22],[64,-22],
-    [32,34],[44,34],[52,34],[64,34],[-68,-25],[-48,-25],[58,58],[70,58]]) {
-    buildTownPlanter(dimension, x, z);
-  }
-
-  // 광장과 외곽 빈 공간에 가로수·벤치를 배치한다.
-  for (const [x, z] of [[78,-72],[-78,-72],[78,72],[-78,72]]) {
-    buildTownDecorativeTree(dimension, x, z, 5);
-  }
-  for (const [x, z] of [[-12,-12],[12,-12],[-12,12],[12,12]]) {
-    buildTownBench(dimension, x, z);
-  }
-
-  // 길드·여관·대장간 앞에 직업/휴식 구역을 구분하는 장식 기둥을 추가한다.
-  for (const [x, z, banner] of [
-    [-12,-48,"minecraft:blue_wool"], [12,-48,"minecraft:blue_wool"],
-    [-10,48,"minecraft:red_wool"], [10,48,"minecraft:red_wool"],
-    [-72,-35,"minecraft:orange_wool"], [-44,-35,"minecraft:orange_wool"]
-  ]) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:stone_brick_wall");
-    townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:oak_fence");
-    townSetBlock(dimension, x, TOWN_BASE_Y + 3, z, banner);
-    townSetBlock(dimension, x, TOWN_BASE_Y + 4, z, "minecraft:lantern");
-  }
-
-
-  // v4: 물이 새지 않는 석조 분수와 상자형 건물 실루엣 개선
-  // 분수 바닥과 가장자리를 먼저 비우고, 2블록 높이의 연속된 테두리로 물을 가둔다.
-  townFill(dimension, -5, TOWN_BASE_Y + 1, -5, 5, TOWN_BASE_Y + 4, 5, "minecraft:air");
-  townFill(dimension, -5, TOWN_BASE_Y + 1, -5, 5, TOWN_BASE_Y + 1, 5, "minecraft:polished_andesite");
-  for (let x = -4; x <= 4; x++) {
-    for (let z = -4; z <= 4; z++) {
-      if (Math.abs(x) === 4 || Math.abs(z) === 4) {
-        townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:stone_bricks");
-        townSetBlock(dimension, x, TOWN_BASE_Y + 3, z, "minecraft:stone_brick_wall");
-      } else {
-        townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:water");
-      }
-    }
-  }
-  // 중앙 조각상 받침은 수면 위로 올리고, 물은 테두리 안쪽 한 층에만 둔다.
-  townFill(dimension, -1, TOWN_BASE_Y + 2, -1, 1, TOWN_BASE_Y + 2, 1, "minecraft:stone_bricks");
-  townFill(dimension, -1, TOWN_BASE_Y + 3, -1, 1, TOWN_BASE_Y + 3, 1, "minecraft:chiseled_stone_bricks");
-  townSetBlock(dimension, 0, TOWN_BASE_Y + 4, 0, "minecraft:sea_lantern");
-  for (const [x, z] of [[-4,-4],[-4,4],[4,-4],[4,4]]) {
-    townSetBlock(dimension, x, TOWN_BASE_Y + 4, z, "minecraft:lantern");
-  }
-
-  // 건물마다 넓은 처마와 층층이 올라가는 지붕을 얹어 평평한 상자 형태를 깨뜨린다.
-  const townBuildings = [
-    [0,-48,19,17,8,"minecraft:dark_oak_planks","minecraft:spruce_slab"],
-    [0,48,15,13,6,"minecraft:dark_oak_planks","minecraft:spruce_slab"],
-    [38,-28,13,11,5,"minecraft:dark_oak_planks","minecraft:oak_slab"],
-    [58,-28,13,11,5,"minecraft:spruce_planks","minecraft:dark_oak_slab"],
-    [38,28,13,11,5,"minecraft:dark_oak_planks","minecraft:brick_slab"],
-    [58,28,13,11,5,"minecraft:oak_planks","minecraft:spruce_slab"],
-    [-58,-35,21,17,7,"minecraft:deepslate_tiles","minecraft:deepslate_tile_slab"],
-    [64,52,13,11,5,"minecraft:dark_oak_planks","minecraft:stone_brick_slab"],
-    [-68,75,13,11,5,"minecraft:oak_planks","minecraft:spruce_slab"]
-  ];
-  for (const [cx, cz, width, depth, height, trim, roof] of townBuildings) {
-    const halfW = Math.floor(width / 2);
-    const halfD = Math.floor(depth / 2);
-    const x1 = cx - halfW, x2 = cx + halfW;
-    const z1 = cz - halfD, z2 = cz + halfD;
-    // 굵은 모서리 기둥과 하단 띠로 벽면에 깊이감을 준다.
-    for (const [x,z] of [[x1,z1],[x1,z2],[x2,z1],[x2,z2]]) {
-      for (let y = 1; y <= height; y++) {
-        townSetBlock(dimension, x, TOWN_BASE_Y + y, z, trim);
-      }
-    }
-    for (let x = x1 + 1; x < x2; x++) {
-      townSetBlock(dimension, x, TOWN_BASE_Y + 1, z1, trim);
-      townSetBlock(dimension, x, TOWN_BASE_Y + 1, z2, trim);
-    }
-    // 3단 축소 지붕: 처마가 벽보다 넓고 꼭대기로 갈수록 좁아진다.
-    for (let tier = 0; tier < 3; tier++) {
-      const rx1 = x1 - 1 + tier;
-      const rx2 = x2 + 1 - tier;
-      const rz1 = z1 - 1 + tier;
-      const rz2 = z2 + 1 - tier;
-      const roofY = TOWN_BASE_Y + height + 1 + tier;
-      for (let x = rx1; x <= rx2; x++) {
-        for (let z = rz1; z <= rz2; z++) {
-          townSetBlock(dimension, x, roofY, z, roof);
-        }
-      }
-    }
-    // 지붕 꼭대기 능선과 양 끝 장식
-    townFill(dimension, cx - 1, TOWN_BASE_Y + height + 4, cz, cx + 1, TOWN_BASE_Y + height + 4, cz, trim);
-    townSetBlock(dimension, cx, TOWN_BASE_Y + height + 5, cz, "minecraft:lantern");
-    // 정면 현관 위 목재 박공 장식
-    townSetBlock(dimension, cx, TOWN_BASE_Y + height, z2 + 1, trim);
-    townSetBlock(dimension, cx - 1, TOWN_BASE_Y + height - 1, z2 + 1, trim);
-    townSetBlock(dimension, cx + 1, TOWN_BASE_Y + height - 1, z2 + 1, trim);
-  }
-
-
-  // v5: 마을 전체를 중세 판타지 마을처럼 보이도록 재구성하는 외관 패스.
-  // 상점/NPC/건물의 기준 좌표와 기능 블록은 옮기지 않는다.
-  const detailedBuildings = [
-    [0,-48,19,17,8,"minecraft:dark_oak_planks","minecraft:spruce_planks"],
-    [0,48,15,13,6,"minecraft:dark_oak_planks","minecraft:dark_oak_planks"],
-    [38,-28,13,11,5,"minecraft:dark_oak_planks","minecraft:oak_planks"],
-    [58,-28,13,11,5,"minecraft:spruce_planks","minecraft:dark_oak_planks"],
-    [38,28,13,11,5,"minecraft:dark_oak_planks","minecraft:brick_block"],
-    [58,28,13,11,5,"minecraft:oak_planks","minecraft:spruce_planks"],
-    [-58,-35,21,17,7,"minecraft:deepslate_tiles","minecraft:deepslate_tiles"],
-    [64,52,13,11,5,"minecraft:dark_oak_planks","minecraft:stone_bricks"],
-    [-68,75,13,11,5,"minecraft:oak_planks","minecraft:spruce_planks"]
-  ];
-  for (const [cx,cz,width,depth,height,frame,roof] of detailedBuildings) {
-    const x1=cx-Math.floor(width/2), x2=cx+Math.floor(width/2);
-    const z1=cz-Math.floor(depth/2), z2=cz+Math.floor(depth/2);
-    // 기존 평지붕 위에 층층이 좁아지는 높은 박공지붕 능선을 만든다.
-    townFill(dimension,x1-1,TOWN_BASE_Y+height+1,z1-1,x2+1,TOWN_BASE_Y+height+5,z2+1,"minecraft:air");
-    for(let tier=0;tier<5;tier++){
-      const left=x1-1+tier, right=x2+1-tier;
-      if(left>right) break;
-      const roofY=TOWN_BASE_Y+height+1+tier;
-      townFill(dimension,left,roofY,z1-1,right,roofY,z2+1,roof);
-      townSetBlock(dimension,left,roofY,z1-1,frame);
-      townSetBlock(dimension,right,roofY,z1-1,frame);
-      townSetBlock(dimension,left,roofY,z2+1,frame);
-      townSetBlock(dimension,right,roofY,z2+1,frame);
-    }
-    // 정면 박공 테두리와 작은 다락 창문.
-    for(let dx=-2;dx<=2;dx++){
-      const y=TOWN_BASE_Y+height+1+Math.max(0,2-Math.abs(dx));
-      townSetBlock(dimension,cx+dx,y,z2+1,frame);
-    }
-    townSetBlock(dimension,cx,TOWN_BASE_Y+height+2,z2+1,"minecraft:glass_pane");
-    // 건물 모서리의 목재 기둥과 하부 석재 기단을 강조.
-    for(const [x,z] of [[x1,z1],[x1,z2],[x2,z1],[x2,z2]]){
-      townFill(dimension,x,TOWN_BASE_Y+1,z,x,TOWN_BASE_Y+height,z,frame);
-      townSetBlock(dimension,x,TOWN_BASE_Y+1,z,"minecraft:stone_bricks");
-    }
-    // 후면과 측면에도 창문을 내어 어느 방향에서 봐도 입면이 단조롭지 않게 한다.
-    const windowY=TOWN_BASE_Y+Math.max(3,Math.floor(height/2));
-    for(const x of [cx-2,cx+2]){
-      townSetBlock(dimension,x,windowY,z1,"minecraft:glass_pane");
-      townSetBlock(dimension,x,windowY,z2,"minecraft:glass_pane");
-    }
-    for(const z of [cz-2,cz+2]){
-      townSetBlock(dimension,x1,windowY,z,"minecraft:glass_pane");
-      townSetBlock(dimension,x2,windowY,z,"minecraft:glass_pane");
-    }
-    // 처마 아래 따뜻한 벽등.
-    townSetBlock(dimension,x1+1,TOWN_BASE_Y+height-1,z2+1,"minecraft:lantern");
-    townSetBlock(dimension,x2-1,TOWN_BASE_Y+height-1,z2+1,"minecraft:lantern");
-    // 지붕 뒤쪽 굴뚝과 연기 장식.
-    const chimneyX=x2-1, chimneyZ=z1+2;
-    townFill(dimension,chimneyX,TOWN_BASE_Y+height+2,chimneyZ,chimneyX+1,TOWN_BASE_Y+height+4,chimneyZ+1,"minecraft:bricks");
-    townSetBlock(dimension,chimneyX,TOWN_BASE_Y+height+5,chimneyZ,"minecraft:campfire");
-  }
-
-  // 상점마다 서로 다른 차양과 진열대를 만들어 시장 거리의 개성을 살린다.
-  const shopFronts=[
-    [38,-22,"minecraft:yellow_wool","minecraft:barrel"],
-    [58,-22,"minecraft:lime_wool","minecraft:hay_block"],
-    [38,34,"minecraft:red_wool","minecraft:smoker"],
-    [58,34,"minecraft:blue_wool","minecraft:chest"]
-  ];
-  for(const [cx,z,awning,display] of shopFronts){
-    for(let x=cx-3;x<=cx+3;x++){
-      townSetBlock(dimension,x,TOWN_BASE_Y+4,z,awning);
-      townSetBlock(dimension,x,TOWN_BASE_Y+3,z,"minecraft:oak_fence");
-    }
-    townSetBlock(dimension,cx-2,TOWN_BASE_Y+1,z+1,display);
-    townSetBlock(dimension,cx+2,TOWN_BASE_Y+1,z+1,"minecraft:barrel");
-    townSetBlock(dimension,cx,TOWN_BASE_Y+1,z+1,"minecraft:oak_slab");
-    townSetBlock(dimension,cx,TOWN_BASE_Y+2,z+1,"minecraft:lantern");
-  }
-
-  // 광장 바닥에 테두리·방향 무늬를 넣고, 분수로 이어지는 보행 동선을 강조한다.
-  for(let i=-15;i<=15;i++){
-    for(const edge of [-15,15]){
-      townSetBlock(dimension,i,TOWN_BASE_Y,edge,"minecraft:polished_andesite");
-      townSetBlock(dimension,edge,TOWN_BASE_Y,i,"minecraft:polished_andesite");
-    }
-  }
-  for(let k=-2;k<=2;k++){
-    townSetBlock(dimension,k,TOWN_BASE_Y,8,"minecraft:stone_bricks");
-    townSetBlock(dimension,k,TOWN_BASE_Y,-8,"minecraft:stone_bricks");
-    townSetBlock(dimension,8,TOWN_BASE_Y,k,"minecraft:stone_bricks");
-    townSetBlock(dimension,-8,TOWN_BASE_Y,k,"minecraft:stone_bricks");
-  }
-  // 분수 주변은 낮은 화단과 꽃, 좌석으로 둘러싸되 물통과 스폰 동선은 막지 않는다.
+  // Replace moss beds with soil, stone edging and flowers.
+  townFill(dimension,22,TOWN_BASE_Y,34,36,TOWN_BASE_Y,48,"minecraft:dirt");
+  for(const [x,z,id] of [[23,38,"minecraft:cornflower"],[27,38,"minecraft:poppy"],[31,38,"minecraft:azure_bluet"],[35,38,"minecraft:dandelion"],[23,44,"minecraft:oxeye_daisy"],[35,44,"minecraft:allium"]]) townSetBlock(dimension,x,TOWN_BASE_Y+1,z,id);
   for(const [x,z] of [[-8,-5],[8,-5],[-8,5],[8,5]]){
-    townFill(dimension,x,TOWN_BASE_Y+1,z,x+2,TOWN_BASE_Y+1,z+2,"minecraft:moss_block");
-    townSetBlock(dimension,x,TOWN_BASE_Y+2,z,"minecraft:flowering_azalea_leaves");
+    townFill(dimension,x,TOWN_BASE_Y+1,z,x+2,TOWN_BASE_Y+1,z+2,"minecraft:stone_bricks");
     townSetBlock(dimension,x+1,TOWN_BASE_Y+2,z+1,"minecraft:poppy");
-    townSetBlock(dimension,x+2,TOWN_BASE_Y+2,z+2,"minecraft:lantern");
   }
 
-  // 길목의 생활 소품: 우물, 수레, 통, 건초 더미, 게시판.
-  // 기존 도로 중심선과 NPC의 생성 좌표는 비워 둔다.
-  const streetProps=[
-    [-18,-34,"minecraft:barrel"],[18,-34,"minecraft:composter"],
-    [-18,34,"minecraft:hay_block"],[18,34,"minecraft:barrel"],
-    [-42,-18,"minecraft:cartography_table"],[-42,18,"minecraft:loom"],
-    [74,-18,"minecraft:hay_block"],[74,18,"minecraft:barrel"],
-    [-74,-52,"minecraft:composter"],[-74,52,"minecraft:barrel"],
-    [24,-58,"minecraft:bookshelf"],[24,58,"minecraft:flower_pot"]
-  ];
-  for(const [x,z,id] of streetProps){
-    townSetBlock(dimension,x,TOWN_BASE_Y+1,z,id);
-    townSetBlock(dimension,x+1,TOWN_BASE_Y+1,z,"minecraft:oak_slab");
-    townSetBlock(dimension,x,TOWN_BASE_Y+2,z+1,"minecraft:lantern");
-  }
-
-  // 외곽 길목을 따라 나무와 울타리 화단을 늘려 빈 땅을 줄인다.
-  for(const [x,z] of [
-    [-82,-48],[-82,48],[82,-48],[82,48],
-    [-48,-82],[48,-82],[-48,82],[48,82],
-    [-28,-68],[28,-68],[-28,68],[28,68]
-  ]) buildTownDecorativeTree(dimension,x,z,6);
-  for(const [x,z] of [[-24,-20],[24,-20],[-24,20],[24,20],[-56,0],[56,0]]){
-    townSetBlock(dimension,x,TOWN_BASE_Y+1,z,"minecraft:stone_brick_wall");
-    townSetBlock(dimension,x+1,TOWN_BASE_Y+1,z,"minecraft:stone_brick_wall");
-    townSetBlock(dimension,x,TOWN_BASE_Y+2,z,"minecraft:oak_leaves");
-    townSetBlock(dimension,x+1,TOWN_BASE_Y+2,z,"minecraft:flowering_azalea_leaves");
-  }
-
-  // v6: 건물의 평면적인 외관을 실제 돌출/후퇴 구조로 바꾼다.
-  // 기존 건물 좌표, 내부 기능 블록, NPC 위치와 도로는 유지한다.
-  const depthBuildings = [
-    [0,-48,19,17,8,"minecraft:dark_oak_log","minecraft:stone_bricks"],
-    [0,48,15,13,6,"minecraft:spruce_log","minecraft:stone_bricks"],
-    [38,-28,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
-    [58,-28,13,11,5,"minecraft:spruce_log","minecraft:stone_bricks"],
-    [38,28,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
-    [58,28,13,11,5,"minecraft:oak_log","minecraft:stone_bricks"],
-    [-58,-35,21,17,7,"minecraft:deepslate_bricks","minecraft:polished_deepslate"],
-    [64,52,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
-    [-68,75,13,11,5,"minecraft:oak_log","minecraft:stone_bricks"]
-  ];
-
-  for (const [cx,cz,width,depth,height,beam,base] of depthBuildings) {
-    const x1=cx-Math.floor(width/2), x2=cx+Math.floor(width/2);
-    const z1=cz-Math.floor(depth/2), z2=cz+Math.floor(depth/2);
-    const eaveY=TOWN_BASE_Y+height;
-
-    // 외벽보다 한 칸 돌출된 석재 기단.
-    townFill(dimension,x1-1,TOWN_BASE_Y,z1-1,x2+1,TOWN_BASE_Y,z2+1,base);
-    townFill(dimension,x1-1,TOWN_BASE_Y+1,z1-1,x2+1,TOWN_BASE_Y+1,z2+1,"minecraft:stone_bricks");
-
-    // 굵은 모서리·중앙 기둥과 벽 상하 띠로 입면을 입체화.
-    for (const x of [x1,x1+Math.floor(width/2),x2]) {
-      for (const z of [z1,z2]) {
-        townFill(dimension,x,TOWN_BASE_Y+1,z,x,eaveY,z,beam);
-      }
+  // Restrained windows, timber framing, wall lamps and street life.
+  for(const [cx,cz,w,d,h,frame] of buildings){
+    const x1=cx-Math.floor(w/2),x2=cx+Math.floor(w/2),z2=cz+Math.floor(d/2);
+    for(const x of [x1,x2]) for(const z of [cz-Math.floor(d/2),z2]) townFill(dimension,x,TOWN_BASE_Y+1,z,x,TOWN_BASE_Y+h,z,frame);
+    const wy=TOWN_BASE_Y+Math.max(3,Math.floor(h/2));
+    for(const x of [cx-3,cx+3]){
+      townSetBlock(dimension,x,wy,z2+1,"minecraft:glass_pane");
+      townSetBlock(dimension,x,wy-1,z2+1,"minecraft:stone_bricks");
+      townSetBlock(dimension,x,TOWN_BASE_Y+3,z2+1,"minecraft:lantern");
     }
-    for (const z of [z1,z2]) {
-      for (let x=x1+1;x<x2;x++) {
-        townSetBlock(dimension,x,TOWN_BASE_Y+1,z,base);
-        townSetBlock(dimension,x,eaveY-1,z,beam);
-      }
-    }
-
-    // 정면 현관은 벽을 안쪽으로 파고 좌우 기둥과 돌출 처마를 둔다.
-    const porchZ=z2+1;
-    townFill(dimension,cx-2,TOWN_BASE_Y+1,z2,cx+2,TOWN_BASE_Y+3,z2,"minecraft:air");
-    for (const x of [cx-2,cx+2]) {
-      townFill(dimension,x,TOWN_BASE_Y+1,porchZ,x,TOWN_BASE_Y+4,porchZ,beam);
-    }
-    townFill(dimension,cx-3,TOWN_BASE_Y+4,porchZ,cx+3,TOWN_BASE_Y+4,porchZ+1,beam);
-    townFill(dimension,cx-3,TOWN_BASE_Y+5,porchZ,cx+3,TOWN_BASE_Y+5,porchZ+1,"minecraft:stone_brick_stairs");
-
-    // 창문 테두리와 창턱을 벽보다 앞으로 돌출시킨다.
-    const wy=TOWN_BASE_Y+Math.max(3,Math.floor(height/2));
-    for (const x of [cx-4,cx+4]) {
-      townSetBlock(dimension,x,wy-1,porchZ,"minecraft:stone_bricks");
-      townSetBlock(dimension,x,wy,porchZ,"minecraft:glass_pane");
-      townSetBlock(dimension,x,wy+1,porchZ,beam);
-      townSetBlock(dimension,x-1,wy,porchZ,beam);
-      townSetBlock(dimension,x+1,wy,porchZ,beam);
-    }
-
-    // 벽 위의 지붕만 다시 쌓아 처마-중간 경사-능선의 박공지붕 실루엣을 만든다.
-    townFill(dimension,x1-2,eaveY+1,z1-2,x2+2,eaveY+6,z2+2,"minecraft:air");
-    for (let tier=0;tier<4;tier++) {
-      const roofY=eaveY+1+tier;
-      const rx1=x1-2+tier, rx2=x2+2-tier;
-      townFill(dimension,rx1,roofY,z1-2,rx2,roofY,z2+2,"minecraft:spruce_planks");
-      townFill(dimension,rx1,roofY,z1-2,rx1,roofY,z2+2,beam);
-      townFill(dimension,rx2,roofY,z1-2,rx2,roofY,z2+2,beam);
-    }
-    townFill(dimension,cx-1,eaveY+5,z1-1,cx+1,eaveY+5,z2+1,beam);
-    townSetBlock(dimension,cx,eaveY+6,cz,"minecraft:lantern");
   }
+  for(const [x,z] of [[-82,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]]) buildTownDecorativeTree(dimension,x,z,5);
+  for(const [x,z] of [[-12,-12],[12,-12],[-12,12],[12,12],[-24,-20],[24,-20],[-24,20],[24,20]]) buildTownBench(dimension,x,z);
+  for(const z of [-80,-60,-36,36,60,80]){buildTownLampPost(dimension,-4,z);buildTownLampPost(dimension,4,z);}
+  for(const x of [-80,-60,-36,36,60,80]){buildTownLampPost(dimension,x,-4);buildTownLampPost(dimension,x,4);}
 
-  // 시계탑은 기존 좌표에 석재 하부·목재 상부·돌출된 네 면 시계판을 더한다.
-  townFill(dimension,9,TOWN_BASE_Y+1,-6,14,TOWN_BASE_Y+4,-1,"minecraft:stone_bricks");
-  townFill(dimension,10,TOWN_BASE_Y+5,-5,13,TOWN_BASE_Y+15,-2,"minecraft:spruce_planks");
-  for (const [x,z,dx,dz] of [
-    [11,-6,0,-1],[11,-1,0,1],[9,-3,-1,0],[14,-3,1,0]
-  ]) {
-    townSetBlock(dimension,x,TOWN_BASE_Y+10,z,"minecraft:gold_block");
-    townSetBlock(dimension,x+dx,TOWN_BASE_Y+10,z+dz,"minecraft:gold_block");
-  }
-  townFill(dimension,9,TOWN_BASE_Y+16,-6,14,TOWN_BASE_Y+16,-1,"minecraft:dark_oak_planks");
-  townFill(dimension,10,TOWN_BASE_Y+17,-5,13,TOWN_BASE_Y+17,-2,"minecraft:spruce_planks");
-  townFill(dimension,11,TOWN_BASE_Y+18,-4,12,TOWN_BASE_Y+18,-3,"minecraft:dark_oak_planks");
-  for (const [x,z] of [[9,-6],[14,-6],[9,-1],[14,-1]]) {
-    townSetBlock(dimension,x,TOWN_BASE_Y+5,z,"minecraft:stone_brick_wall");
-    townSetBlock(dimension,x,TOWN_BASE_Y+6,z,"minecraft:lantern");
-  }
-
-  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 6);
-  console.warn("[Town] 마을 입체 건축·박공지붕·시계탑 v6 업그레이드 완료");
+  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,7);
+  console.warn("[Town] 마을 외관 v7 업그레이드 완료");
 }
 
-function findTownSurfaceY(dimension) {
-  for (let y = 319; y >= -63; y--) {
-    try {
-      const block = dimension.getBlock({ x: 0, y, z: 0 });
-      if (block && block.typeId !== "minecraft:air" && block.typeId !== "minecraft:water" && block.typeId !== "minecraft:lava") return y + 1;
-    } catch {}
-  }
-  return 70;
-}
+function findTownSurfaceY(dimension) { return 0; }
 function startTownGeneration() {
   try {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
-      const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
-      if (typeof savedY === "number") TOWN_BASE_Y = savedY;
-      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 6) {
+      TOWN_BASE_Y = 0;
+      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) < 7) {
         const dimension = world.getDimension("overworld");
         system.runTimeout(() => {
           try { applyTownMedievalStyleUpgrade(dimension); }
@@ -5002,8 +4715,8 @@ function startTownGeneration() {
     // 생성 중 오류가 나면 다음 접속 때 재시도할 수 있도록 마지막에 완료 플래그를 기록한다.
     system.runTimeout(() => {
       try {
-        TOWN_BASE_Y = findTownSurfaceY(dimension);
-        world.setDynamicProperty(TOWN_BASE_Y_KEY, TOWN_BASE_Y);
+        TOWN_BASE_Y = 0;
+        world.setDynamicProperty(TOWN_BASE_Y_KEY, 0);
         buildTownGenerator();
         applyTownMedievalStyleUpgrade(dimension);
       } catch (error) {
