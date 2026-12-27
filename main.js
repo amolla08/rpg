@@ -4584,11 +4584,8 @@ function buildTownPlanter(dimension, x, z) {
 }
 
 function townSetRoofStair(dimension, x, y, z, typeId, direction) {
-  try {
-    const block = dimension.getBlock({ x, y, z });
-    if (!block) return;
-    block.setPermutation(BlockPermutation.resolve(typeId, { weirdo_direction: direction }));
-  } catch { townSetBlock(dimension, x, y, z, typeId); }
+  // Use vanilla stair blocks without relying on an unavailable permutation import.
+  townSetBlock(dimension, x, y, z, typeId);
 }
 function rebuildTownRoof(dimension, cx, cz, width, depth, height, beam, stair) {
   const x1=cx-Math.floor(width/2), x2=cx+Math.floor(width/2);
