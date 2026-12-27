@@ -325,6 +325,7 @@ function* clearLegacyTownBuildingsGen(d){
     [38,1,4,72,51,35],          // previous noble house
     [27,1,33,83,35,67],         // previous tithe barn
     [-23,1,-20,23,34,20],       // previous central fountain/square
+    [40,1,2,66,30,25],         // new bakery footprint and old residual blocks
     [-8,1,42,8,32,54],
     [30,1,-35,46,24,-21],
     [50,1,-35,66,24,-21],
@@ -520,7 +521,7 @@ function* buildTownTavernGen(d){
 }
 function* buildTownBakeryGen(d){
   // Bakery: stone shop, projecting cake window, white timber upper floor, complete red roof and oven tower.
-  const x1=43,x2=63,z1=10,z2=28,cx=53;
+  const x1=43,x2=63,z1=3,z2=21,cx=53;
   yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:stone_bricks");
   for(let x=x1;x<=x2;x++)for(let z=z1;z<=z2;z++){
     const edge=x===x1||x===x2||z===z1||z===z2;
@@ -666,7 +667,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 마을 건축물 v14 생성 시작");
+    console.warn("[Town] Olivares 마을 건축물 v15 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* buildTownMarketSquareGen(d);
     yield* buildTownGuildhallGen(d);
@@ -690,15 +691,15 @@ function* generateTownWorld(d,ids){
     // Roadside trees: placed outside road widths and clear of the existing building footprints.
     for(const p of [[-7,-40],[7,-40],[-7,-20],[7,-20],[-7,20],[7,20],[-7,40],[7,40],[-25,-32],[25,-32],[-25,32],[25,32]])
       yield* buildTownTreeGen(d,p[0],p[1]);
-    for(const p of [[-12,-12],[-12,12],[12,-12],[12,12],[-24,-20],[24,-20],[-24,20],[24,20]])
+    for(const p of [[-28,-18],[28,-18],[-28,18],[28,18],[-28,-28],[28,-28],[-28,28],[28,28]])
       yield* buildTownBenchGen(d,p[0],p[1]);
     for(const z of [-80,-60,-36,36,60,80]){
       yield* buildTownLampGen(d,-4,z);yield* buildTownLampGen(d,4,z);
     }
-    for(const x of [-80,-60,-36,36,60,80]){
+    for(const x of [-80,-60,-36,36,72,80]){
       yield* buildTownLampGen(d,x,-4);yield* buildTownLampGen(d,x,4);
     }
-    for(const [x,z,id] of [[23,38,"minecraft:cornflower"],[27,38,"minecraft:poppy"],[31,38,"minecraft:azure_bluet"],[35,38,"minecraft:dandelion"],[23,44,"minecraft:oxeye_daisy"],[35,44,"minecraft:allium"]]){
+    for(const [x,z,id] of [[75,10,"minecraft:cornflower"],[79,10,"minecraft:poppy"],[83,10,"minecraft:azure_bluet"],[87,10,"minecraft:dandelion"],[75,16,"minecraft:oxeye_daisy"],[87,16,"minecraft:allium"]]){
       townSetBlock(d,x,0,z,"minecraft:dirt");townSetBlock(d,x,1,z,id);
     }
     spawnTownNpc(d,"mineral",39,-31,"광물상");
@@ -710,9 +711,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,14);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,15);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 마을 건축물 v14 생성 완료");
+    console.warn("[Town] Olivares 마을 건축물 v15 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -739,7 +740,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=14&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=15&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
