@@ -333,6 +333,17 @@ function* placeTownOlivaresStructuresGen(d){
     yield;
   }
 }
+function* placeTownGreenhouseGen(d){
+  const id="rpg:greenhouse";
+  const available=new Set(world.structureManager.getPackStructureIds());
+  if(!available.has(id))throw new Error("[TownBuild] 온실 원본 구조물을 행동팩에서 찾을 수 없습니다: "+id);
+  // Clear the previous open-air farm inside its established footprint.
+  yield* townFillGen(d,-90,0,35,-45,30,85,"minecraft:air");
+  // The imported Olivares greenhouse is 41x32x30; place it centered in the old farm plot.
+  world.structureManager.place(id,d,{x:-88,y:TOWN_BASE_Y-1,z:44});
+  console.warn("[TownBuild] Olivares 원본 온실 배치 완료: "+id+" @ -88,"+(TOWN_BASE_Y-1)+",44");
+  yield;
+}
 function* buildMarketStallGen(d,cx,cz,colorA,colorB){
   for(const dx of [-2,2])for(const dz of [-1,1]){
     for(let y=1;y<=4;y++)townSetBlock(d,cx+dx,y,cz+dz,"minecraft:dark_oak_fence");
@@ -371,22 +382,17 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v25 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v26 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* placeTownOlivaresStructuresGen(d);
+    yield* placeTownGreenhouseGen(d);
     // Existing mineral and seed merchants keep their market-stall positions.
     yield* buildMarketStallGen(d,39,-31,"minecraft:blue_wool","minecraft:white_wool");
     yield* buildMarketStallGen(d,64,-31,"minecraft:yellow_wool","minecraft:white_wool");
     // Buildings and farm plots are complete; pave roads last so their clearing volumes cannot erase them.
     for(const a of [[0,20,0,88,5],[0,-20,0,-88,5],[24,0,88,0,5],[-24,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
       yield* buildTownRoadGen(d,...a);
-    // Farm plot remains at its existing protected location.
-    yield* townFillGen(d,-90,0,35,-45,0,85,"minecraft:dirt");
-    for(let x=-88;x<=-47;x++)for(let z=38;z<=82;z++){
-      townSetBlock(d,x,0,z,x%7===0?"minecraft:water":"minecraft:farmland");
-      if((x+z)%180===0)yield;
-    }
-    for(const p of [[-88,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])
+    for(const p of [[-88,-48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])
       yield* buildTownTreeGen(d,p[0],p[1]);
     // Roadside trees: placed outside road widths and clear of the existing building footprints.
     for(const p of [[-7,-40],[7,-40],[-7,-20],[7,-20],[-7,20],[7,20],[-7,40],[7,40],[-25,-32],[25,-32],[-25,32],[25,32]])
@@ -411,9 +417,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,25);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,26);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v25 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v26 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -440,7 +446,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=25&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=26&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
