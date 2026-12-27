@@ -3081,9 +3081,8 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
     for (let z = wellZ - 2; z <= wellZ + 2; z++) {
       const outerWall = Math.abs(x - wellX) === 2 || Math.abs(z - wellZ) === 2;
       for (let y = accessCeilingY + 1; y <= lavaShaftTop; y++) {
-        const innerRim = Math.abs(x - wellX) === 1 || Math.abs(z - wellZ) === 1;
-        put(x, y, z, outerWall ? "minecraft:bedrock" :
-          innerRim ? "minecraft:basalt" : "minecraft:air");
+        // 외곽 1블록은 기반암, 안쪽 3x3은 플레이어가 통과할 수 있게 비운다.
+        put(x, y, z, outerWall ? "minecraft:bedrock" : "minecraft:air");
         if (count % 200 === 0) yield;
       }
     }
