@@ -436,7 +436,7 @@ function buildTownPlanter(dimension, x, z) {
 }
 
 function applyTownMedievalStyleUpgrade(dimension) {
-  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 3) return;
+  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 4) return;
   // 기존 건물의 위치와 기능은 유지하고, 정면 창문·벽등·목재 장식만 덧붙인다.
   const fronts = [
     [0, -40, 0, 8], [0, 54, 0, 6],
@@ -547,8 +547,80 @@ function applyTownMedievalStyleUpgrade(dimension) {
     townSetBlock(dimension, x, TOWN_BASE_Y + 4, z, "minecraft:lantern");
   }
 
-  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 3);
-  console.warn("[Town] 중세 판타지 마을 디테일 업그레이드 완료");
+
+  // v4: 물이 새지 않는 석조 분수와 상자형 건물 실루엣 개선
+  // 분수 바닥과 가장자리를 먼저 비우고, 2블록 높이의 연속된 테두리로 물을 가둔다.
+  townFill(dimension, -5, TOWN_BASE_Y + 1, -5, 5, TOWN_BASE_Y + 4, 5, "minecraft:air");
+  townFill(dimension, -5, TOWN_BASE_Y + 1, -5, 5, TOWN_BASE_Y + 1, 5, "minecraft:polished_andesite");
+  for (let x = -4; x <= 4; x++) {
+    for (let z = -4; z <= 4; z++) {
+      if (Math.abs(x) === 4 || Math.abs(z) === 4) {
+        townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:stone_bricks");
+        townSetBlock(dimension, x, TOWN_BASE_Y + 3, z, "minecraft:stone_brick_wall");
+      } else {
+        townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:water");
+      }
+    }
+  }
+  // 중앙 조각상 받침은 수면 위로 올리고, 물은 테두리 안쪽 한 층에만 둔다.
+  townFill(dimension, -1, TOWN_BASE_Y + 2, -1, 1, TOWN_BASE_Y + 2, 1, "minecraft:stone_bricks");
+  townFill(dimension, -1, TOWN_BASE_Y + 3, -1, 1, TOWN_BASE_Y + 3, 1, "minecraft:chiseled_stone_bricks");
+  townSetBlock(dimension, 0, TOWN_BASE_Y + 4, 0, "minecraft:sea_lantern");
+  for (const [x, z] of [[-4,-4],[-4,4],[4,-4],[4,4]]) {
+    townSetBlock(dimension, x, TOWN_BASE_Y + 4, z, "minecraft:lantern");
+  }
+
+  // 건물마다 넓은 처마와 층층이 올라가는 지붕을 얹어 평평한 상자 형태를 깨뜨린다.
+  const townBuildings = [
+    [0,-48,19,17,8,"minecraft:dark_oak_planks","minecraft:spruce_slab"],
+    [0,48,15,13,6,"minecraft:dark_oak_planks","minecraft:spruce_slab"],
+    [38,-28,13,11,5,"minecraft:dark_oak_planks","minecraft:oak_slab"],
+    [58,-28,13,11,5,"minecraft:spruce_planks","minecraft:dark_oak_slab"],
+    [38,28,13,11,5,"minecraft:dark_oak_planks","minecraft:brick_slab"],
+    [58,28,13,11,5,"minecraft:oak_planks","minecraft:spruce_slab"],
+    [-58,-35,21,17,7,"minecraft:deepslate_tiles","minecraft:deepslate_tile_slab"],
+    [64,52,13,11,5,"minecraft:dark_oak_planks","minecraft:stone_brick_slab"],
+    [-68,75,13,11,5,"minecraft:oak_planks","minecraft:spruce_slab"]
+  ];
+  for (const [cx, cz, width, depth, height, trim, roof] of townBuildings) {
+    const halfW = Math.floor(width / 2);
+    const halfD = Math.floor(depth / 2);
+    const x1 = cx - halfW, x2 = cx + halfW;
+    const z1 = cz - halfD, z2 = cz + halfD;
+    // 굵은 모서리 기둥과 하단 띠로 벽면에 깊이감을 준다.
+    for (const [x,z] of [[x1,z1],[x1,z2],[x2,z1],[x2,z2]]) {
+      for (let y = 1; y <= height; y++) {
+        townSetBlock(dimension, x, TOWN_BASE_Y + y, z, trim);
+      }
+    }
+    for (let x = x1 + 1; x < x2; x++) {
+      townSetBlock(dimension, x, TOWN_BASE_Y + 1, z1, trim);
+      townSetBlock(dimension, x, TOWN_BASE_Y + 1, z2, trim);
+    }
+    // 3단 축소 지붕: 처마가 벽보다 넓고 꼭대기로 갈수록 좁아진다.
+    for (let tier = 0; tier < 3; tier++) {
+      const rx1 = x1 - 1 + tier;
+      const rx2 = x2 + 1 - tier;
+      const rz1 = z1 - 1 + tier;
+      const rz2 = z2 + 1 - tier;
+      const roofY = TOWN_BASE_Y + height + 1 + tier;
+      for (let x = rx1; x <= rx2; x++) {
+        for (let z = rz1; z <= rz2; z++) {
+          townSetBlock(dimension, x, roofY, z, roof);
+        }
+      }
+    }
+    // 지붕 꼭대기 능선과 양 끝 장식
+    townFill(dimension, cx - 1, TOWN_BASE_Y + height + 4, cz, cx + 1, TOWN_BASE_Y + height + 4, cz, trim);
+    townSetBlock(dimension, cx, TOWN_BASE_Y + height + 5, cz, "minecraft:lantern");
+    // 정면 현관 위 목재 박공 장식
+    townSetBlock(dimension, cx, TOWN_BASE_Y + height, z2 + 1, trim);
+    townSetBlock(dimension, cx - 1, TOWN_BASE_Y + height - 1, z2 + 1, trim);
+    townSetBlock(dimension, cx + 1, TOWN_BASE_Y + height - 1, z2 + 1, trim);
+  }
+
+  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 4);
+  console.warn("[Town] 분수 누수 방지 및 건축 실루엣 v4 업그레이드 완료");
 }
 
 function findTownSurfaceY(dimension) {
@@ -565,7 +637,7 @@ function startTownGeneration() {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
       const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
       if (typeof savedY === "number") TOWN_BASE_Y = savedY;
-      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 3) {
+      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 4) {
         const dimension = world.getDimension("overworld");
         system.runTimeout(() => {
           try { applyTownMedievalStyleUpgrade(dimension); }
