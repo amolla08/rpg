@@ -2917,6 +2917,10 @@ function* generateVolcanoShrineAndForge(dimension) {
     put(710,roomFloorY+1,700,"minecraft:lever");
   }
 
+  // 자석석방도 같은 은은한 조명으로 밝힌다. 중앙 자석석과 출입 동선은 비워 둔다.
+  for (const [x, z] of [[714,697],[720,697],[714,703],[720,703]])
+    put(x, roomFloorY + 1, z, "minecraft:soul_torch");
+
   // D. 자석석방: 용암통로방 오른쪽에 같은 높이로 연결한다.
   for(let x=magnetRoom.minX;x<=magnetRoom.maxX;x++)for(let z=magnetRoom.minZ;z<=magnetRoom.maxZ;z++){
     const edge=x===magnetRoom.minX||x===magnetRoom.maxX||z===magnetRoom.minZ||z===magnetRoom.maxZ;
