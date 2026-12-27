@@ -400,6 +400,24 @@ function* placeTownGreenhouseGen(d){
   console.warn("[TownBuild] Olivares 원본 온실 및 별관-본관 내부문 배치 완료: "+id+" @ -88,"+(TOWN_BASE_Y-1)+",44");
   yield;
 }
+function* clearTownWaterGen(d) {
+  // Keep the fixed Y=0 town site dry before placing the imported buildings.
+  // The outer moat is outside this scan and is created afterwards.
+  let count = 0;
+  for (let x = -100; x <= 100; x++) {
+    for (let z = -100; z <= 100; z++) {
+      for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + 12; y++) {
+        const block = d.getBlock({ x, y, z });
+        if (block && (block.typeId === "minecraft:water" || block.typeId === "minecraft:flowing_water")) {
+          block.setType("minecraft:air");
+        }
+        if (++count % 200 === 0) yield;
+      }
+    }
+  }
+  console.warn("[TownBuild] 마을 내부 Y=0~12의 기존 물 블록 제거 완료");
+}
+
 function* buildTownFarmPlotGen(d) {
   let count = 0;
   for (let x = -87; x <= -50; x++) {
@@ -502,8 +520,9 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v30 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v31 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
+    yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
     yield* buildTownInnInteriorGen(d);
     yield* placeTownGreenhouseGen(d);
@@ -539,9 +558,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,30);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,31);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v30 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v31 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -568,7 +587,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=30&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=31&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -611,7 +630,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
-        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 30) {
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 31) {
       try { teleportToTown(player); } catch {}
       return;
     }
