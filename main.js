@@ -2743,7 +2743,7 @@ function* generateVolcanoShrineAndForge(dimension) {
   for (let dx = -17; dx <= 17; dx++) {
     for (let dz = -17; dz <= 17; dz++) {
       if (Math.abs(dx) + Math.abs(dz) > 31) continue;
-      if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) continue;
+      if (dx === 0 && dz === 0) continue;
       const edge = Math.abs(dx) === 17 || Math.abs(dz) === 17;
       const type = edge ? "minecraft:cracked_polished_blackstone_bricks"
         : ((dx + dz) % 7 === 0 ? "minecraft:polished_blackstone" : "minecraft:polished_blackstone_bricks");
