@@ -157,12 +157,18 @@ function showJobSelectMenu(player) {
       : "§a§l[도감] 식재료 도감\n§7발견한 식재료 기록");
   }
 
+  form.button("§6§l[플레이어 거래] 1:1 아이템 교환");
   form.button("§a§l[마을 귀환] 중앙 광장으로 이동");
-  const townReturnIndex = JOB_TAGS.length + 1 +
+  const tradeMenuIndex = JOB_TAGS.length + 1 +
     ((currentJob === "smith" || currentJob === "farmer") ? 1 : 0);
+  const townReturnIndex = tradeMenuIndex + 1;
 
   form.show(player).then((res) => {
     if (res.canceled) return;
+    if (res.selection === tradeMenuIndex) {
+      showStorageMenu(player);
+      return;
+    }
     if (res.selection === townReturnIndex) {
       teleportToTown(player);
       return;

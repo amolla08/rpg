@@ -556,8 +556,8 @@ function showTownTradeQuantity(player, shopId, mode, itemData) {
   const form = new ActionFormData()
     .title(TOWN_SHOPS[shopId].title + " · " + name)
     .body(mode === "buy"
-      ? "가격: §e" + price + "G§r / 1개\n재고: §f" + count + "개\n보유 자금: §6" + getTownMoney(player) + "G"
-      : "매입가: §e" + price + "G§r / 1개\n보유 수량: §f" + count + "개");
+      ? "§e" + price + "G §7→ §f" + name + "\n§7상점 재고: " + count + "개\n§7내 보유 자금: §6" + getTownMoney(player) + "G"
+      : "§f" + name + " §7→ §e" + price + "G\n§7내 보유 수량: " + count + "개");
   form.button("1개");
   form.button("5개");
   form.button("10개");
@@ -565,32 +565,41 @@ function showTownTradeQuantity(player, shopId, mode, itemData) {
   form.button("취소");
   form.show(player).then(result => {
     if (result.canceled || result.selection === 4) return;
-    const amount = result.selection === 0 ? 1 :
+    const requested = result.selection === 0 ? 1 :
       result.selection === 1 ? 5 :
       result.selection === 2 ? 10 : count;
-    if (amount < 1) return;
+    const amount = Math.min(requested, count);
+    if (amount < 1) {
+      player.sendMessage("§c거래할 수량이 없습니다.");
+      return;
+    }
     const total = price * amount;
     if (mode === "buy") {
-      if (marketItem.stock < amount) {
-        player.sendMessage("§c상점 재고가 부족합니다.");
+      if (marketItem.stock < amount || getTownMoney(player) < total) {
+        player.sendMessage(marketItem.stock < amount ? "§c상점 재고가 부족합니다." : "§c자금이 부족합니다.");
         return;
       }
-      if (getTownMoney(player) < total) {
-        player.sendMessage("§c자금이 부족합니다.");
-        return;
+      const before = [];
+      for (let i = 0; i < inventory.size; i++) {
+        const item = inventory.getItem(i);
+        before.push(item ? item.clone() : undefined);
       }
-      const purchasedItem = new ItemStack(typeId, amount);
-      if (customName) purchasedItem.nameTag = customName;
-      const leftover = inventory.addItem(purchasedItem);
-      if (leftover) {
-        player.sendMessage("§c인벤토리 공간이 부족합니다.");
-        return;
+      try {
+        const purchasedItem = new ItemStack(typeId, amount);
+        if (customName) purchasedItem.nameTag = customName;
+        if (inventory.addItem(purchasedItem)) throw new Error("inventory full");
+        if (!changeTownMoney(player, -total)) throw new Error("money debit failed");
+        recordTownTrade(shopId, typeId, amount, "buy");
+        player.sendMessage("§a구매 완료: " + name + " x" + amount + " · -" + total + "G");
+      } catch (error) {
+        for (let i = 0; i < before.length; i++) {
+          try { inventory.setItem(i, before[i]); } catch {}
+        }
+        player.sendMessage("§c구매에 실패했습니다. 인벤토리와 자금을 확인하세요.");
+        console.warn("[TownShop] 구매 롤백: " + error);
       }
-      changeTownMoney(player, -total);
-      recordTownTrade(shopId, typeId, amount, "buy");
-      player.sendMessage("§a구매 완료: " + name + " x" + amount + " · -" + total + "G");
     } else {
-      if (count < amount) {
+      if (getItemCount(inventory, typeId) < amount) {
         player.sendMessage("§c판매할 아이템 수량이 부족합니다.");
         return;
       }
@@ -609,42 +618,51 @@ function showTownShopMenu(player, shopId, mode = "main") {
     return;
   }
   if (mode === "main") {
-    const form = new ActionFormData().title(`§6${shop.title}`)
-      .body(`${shop.greeting}\n\n보유 자금: §e${getTownMoney(player)}G`);
-    if (shop.sells.length) form.button("§a물품 구매");
-    if (shop.buys.length) form.button("§e물품 판매");
+    const form = new ActionFormData().title("§6" + shop.title)
+      .body(shop.greeting + "\n\n§6보유 자금: §e" + getTownMoney(player) + "G\n§7거래 목록에서 상점과 물품을 교환하세요.");
+    form.button("§e§l거래 목록 열기");
     if (shopId === "general") form.button("§d탐험 지도 열람");
     form.button("§7닫기");
     form.show(player).then(r => {
       if (r.canceled) return;
-      let index = 0;
-      if (shop.sells.length) {
-        if (r.selection === index++) { showTownShopMenu(player, shopId, "buy"); return; }
-      }
-      if (shop.buys.length) {
-        if (r.selection === index++) { showTownShopMenu(player, shopId, "sell"); return; }
-      }
-      if (shopId === "general" && r.selection === index) {
-        showExplorerMapAccess(player);
-      }
+      if (r.selection === 0) { showTownShopMenu(player, shopId, "trades"); return; }
+      if (shopId === "general" && r.selection === 1) showExplorerMapAccess(player);
     });
     return;
   }
-  const items = mode === "buy" ? shop.sells : shop.buys;
-  if (!items.length) return;
-  const form = new ActionFormData().title(`§6${shop.title} · ${mode === "buy" ? "구매" : "판매"}`)
-    .body(mode === "buy" ? "구매할 품목을 선택하세요." : "판매할 품목을 선택하세요.");
-  for (const [id, name, price] of items) {
-    const shownPrice = getTownItemPrice(shopId, id, price);
-    const stockText = mode === "buy" ? " · 재고 " + getTownMarketItem(shopId, id).stock : "";
-    form.button(`${name}\n§e${shownPrice}G / 개${stockText}`);
+  if (mode === "trades") {
+    const rows = [];
+    for (const item of shop.sells) rows.push({ mode: "buy", item });
+    if (shopId !== "food") {
+      for (const item of shop.buys) rows.push({ mode: "sell", item });
+    }
+    if (!rows.length) return;
+    const form = new ActionFormData().title("§6" + shop.title + " · 거래")
+      .body("§7왼쪽: 상점이 판매 / 오른쪽: 상점이 매입\n§7보유 자금: §e" + getTownMoney(player) + "G");
+    for (const row of rows) {
+      const item = row.item;
+      const price = getTownItemPrice(shopId, item[0], item[2]);
+      if (row.mode === "buy") {
+        const stock = getTownMarketItem(shopId, item[0]).stock;
+        form.button("§e" + price + "G §7→ §f" + item[1] + "\n§7상점 재고: " + stock);
+      } else {
+        const owned = getItemCount(getPlayerInventory(player), item[0]);
+        form.button("§f" + item[1] + " §7→ §e" + price + "G\n§7내 보유: " + owned);
+      }
+    }
+    form.button("§7뒤로");
+    form.show(player).then(r => {
+      if (r.canceled) return;
+      if (r.selection === rows.length) { showTownShopMenu(player, shopId); return; }
+      const row = rows[r.selection];
+      if (!row) return;
+      if (row.mode === "sell" && shopId === "seeds" && getJob(player) !== "farmer") {
+        player.sendMessage("§c농산물상에는 농부만 농산물을 판매할 수 있습니다.");
+        return;
+      }
+      showTownTradeQuantity(player, shopId, row.mode, row.item);
+    });
   }
-  form.button("§7뒤로");
-  form.show(player).then(r => {
-    if (r.canceled) return;
-    if (r.selection === items.length) { showTownShopMenu(player, shopId); return; }
-    if (items[r.selection]) showTownTradeQuantity(player, shopId, mode, items[r.selection]);
-  });
 }
 
 function showInnMenu(player) {
