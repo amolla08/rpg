@@ -436,7 +436,7 @@ function buildTownPlanter(dimension, x, z) {
 }
 
 function applyTownMedievalStyleUpgrade(dimension) {
-  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 5) return;
+  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 6) return;
   // 기존 건물의 위치와 기능은 유지하고, 정면 창문·벽등·목재 장식만 덧붙인다.
   const fronts = [
     [0, -40, 0, 8], [0, 54, 0, 6],
@@ -746,8 +746,93 @@ function applyTownMedievalStyleUpgrade(dimension) {
     townSetBlock(dimension,x+1,TOWN_BASE_Y+2,z,"minecraft:flowering_azalea_leaves");
   }
 
-  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 5);
-  console.warn("[Town] 마을 건축·시장·광장 디테일 v5 업그레이드 완료");
+  // v6: 건물의 평면적인 외관을 실제 돌출/후퇴 구조로 바꾼다.
+  // 기존 건물 좌표, 내부 기능 블록, NPC 위치와 도로는 유지한다.
+  const depthBuildings = [
+    [0,-48,19,17,8,"minecraft:dark_oak_log","minecraft:stone_bricks"],
+    [0,48,15,13,6,"minecraft:spruce_log","minecraft:stone_bricks"],
+    [38,-28,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
+    [58,-28,13,11,5,"minecraft:spruce_log","minecraft:stone_bricks"],
+    [38,28,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
+    [58,28,13,11,5,"minecraft:oak_log","minecraft:stone_bricks"],
+    [-58,-35,21,17,7,"minecraft:deepslate_bricks","minecraft:polished_deepslate"],
+    [64,52,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
+    [-68,75,13,11,5,"minecraft:oak_log","minecraft:stone_bricks"]
+  ];
+
+  for (const [cx,cz,width,depth,height,beam,base] of depthBuildings) {
+    const x1=cx-Math.floor(width/2), x2=cx+Math.floor(width/2);
+    const z1=cz-Math.floor(depth/2), z2=cz+Math.floor(depth/2);
+    const eaveY=TOWN_BASE_Y+height;
+
+    // 외벽보다 한 칸 돌출된 석재 기단.
+    townFill(dimension,x1-1,TOWN_BASE_Y,z1-1,x2+1,TOWN_BASE_Y,z2+1,base);
+    townFill(dimension,x1-1,TOWN_BASE_Y+1,z1-1,x2+1,TOWN_BASE_Y+1,z2+1,"minecraft:stone_bricks");
+
+    // 굵은 모서리·중앙 기둥과 벽 상하 띠로 입면을 입체화.
+    for (const x of [x1,x1+Math.floor(width/2),x2]) {
+      for (const z of [z1,z2]) {
+        townFill(dimension,x,TOWN_BASE_Y+1,z,x,eaveY,z,beam);
+      }
+    }
+    for (const z of [z1,z2]) {
+      for (let x=x1+1;x<x2;x++) {
+        townSetBlock(dimension,x,TOWN_BASE_Y+1,z,base);
+        townSetBlock(dimension,x,eaveY-1,z,beam);
+      }
+    }
+
+    // 정면 현관은 벽을 안쪽으로 파고 좌우 기둥과 돌출 처마를 둔다.
+    const porchZ=z2+1;
+    townFill(dimension,cx-2,TOWN_BASE_Y+1,z2,cx+2,TOWN_BASE_Y+3,z2,"minecraft:air");
+    for (const x of [cx-2,cx+2]) {
+      townFill(dimension,x,TOWN_BASE_Y+1,porchZ,x,TOWN_BASE_Y+4,porchZ,beam);
+    }
+    townFill(dimension,cx-3,TOWN_BASE_Y+4,porchZ,cx+3,TOWN_BASE_Y+4,porchZ+1,beam);
+    townFill(dimension,cx-3,TOWN_BASE_Y+5,porchZ,cx+3,TOWN_BASE_Y+5,porchZ+1,"minecraft:stone_brick_stairs");
+
+    // 창문 테두리와 창턱을 벽보다 앞으로 돌출시킨다.
+    const wy=TOWN_BASE_Y+Math.max(3,Math.floor(height/2));
+    for (const x of [cx-4,cx+4]) {
+      townSetBlock(dimension,x,wy-1,porchZ,"minecraft:stone_bricks");
+      townSetBlock(dimension,x,wy,porchZ,"minecraft:glass_pane");
+      townSetBlock(dimension,x,wy+1,porchZ,beam);
+      townSetBlock(dimension,x-1,wy,porchZ,beam);
+      townSetBlock(dimension,x+1,wy,porchZ,beam);
+    }
+
+    // 벽 위의 지붕만 다시 쌓아 처마-중간 경사-능선의 박공지붕 실루엣을 만든다.
+    townFill(dimension,x1-2,eaveY+1,z1-2,x2+2,eaveY+6,z2+2,"minecraft:air");
+    for (let tier=0;tier<4;tier++) {
+      const roofY=eaveY+1+tier;
+      const rx1=x1-2+tier, rx2=x2+2-tier;
+      townFill(dimension,rx1,roofY,z1-2,rx2,roofY,z2+2,"minecraft:spruce_planks");
+      townFill(dimension,rx1,roofY,z1-2,rx1,roofY,z2+2,beam);
+      townFill(dimension,rx2,roofY,z1-2,rx2,roofY,z2+2,beam);
+    }
+    townFill(dimension,cx-1,eaveY+5,z1-1,cx+1,eaveY+5,z2+1,beam);
+    townSetBlock(dimension,cx,eaveY+6,cz,"minecraft:lantern");
+  }
+
+  // 시계탑은 기존 좌표에 석재 하부·목재 상부·돌출된 네 면 시계판을 더한다.
+  townFill(dimension,9,TOWN_BASE_Y+1,-6,14,TOWN_BASE_Y+4,-1,"minecraft:stone_bricks");
+  townFill(dimension,10,TOWN_BASE_Y+5,-5,13,TOWN_BASE_Y+15,-2,"minecraft:spruce_planks");
+  for (const [x,z,dx,dz] of [
+    [11,-6,0,-1],[11,-1,0,1],[9,-3,-1,0],[14,-3,1,0]
+  ]) {
+    townSetBlock(dimension,x,TOWN_BASE_Y+10,z,"minecraft:gold_block");
+    townSetBlock(dimension,x+dx,TOWN_BASE_Y+10,z+dz,"minecraft:gold_block");
+  }
+  townFill(dimension,9,TOWN_BASE_Y+16,-6,14,TOWN_BASE_Y+16,-1,"minecraft:dark_oak_planks");
+  townFill(dimension,10,TOWN_BASE_Y+17,-5,13,TOWN_BASE_Y+17,-2,"minecraft:spruce_planks");
+  townFill(dimension,11,TOWN_BASE_Y+18,-4,12,TOWN_BASE_Y+18,-3,"minecraft:dark_oak_planks");
+  for (const [x,z] of [[9,-6],[14,-6],[9,-1],[14,-1]]) {
+    townSetBlock(dimension,x,TOWN_BASE_Y+5,z,"minecraft:stone_brick_wall");
+    townSetBlock(dimension,x,TOWN_BASE_Y+6,z,"minecraft:lantern");
+  }
+
+  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 6);
+  console.warn("[Town] 마을 입체 건축·박공지붕·시계탑 v6 업그레이드 완료");
 }
 
 function findTownSurfaceY(dimension) {
@@ -764,7 +849,7 @@ function startTownGeneration() {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
       const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
       if (typeof savedY === "number") TOWN_BASE_Y = savedY;
-      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 5) {
+      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 6) {
         const dimension = world.getDimension("overworld");
         system.runTimeout(() => {
           try { applyTownMedievalStyleUpgrade(dimension); }
