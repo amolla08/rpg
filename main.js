@@ -250,6 +250,7 @@ const TRADER_ENTITIES = new Set([
   "minecraft:wandering_trader"
 ]);
 
+
 function notify(player, message) {
   system.run(() => {
     try {
@@ -603,6 +604,7 @@ function setJob(player, newJob) {
 }
 
 // ==========================================
+
 // ==========================================
 // 직업 연계 거래소 (6개 채널, 채널당 거래 슬롯 1개)
 // 거래 등록자는 아이템을 슬롯에 예치하고, 상대 직업 플레이어가 내용을 확인한 뒤 수락한다.
@@ -992,6 +994,7 @@ function acceptTradeOffer(player, channelKey) {
   if (owner) notify(owner, `§a[거래 완료] ${player.name}님이 등록 물품을 수락했습니다.`);
   showTradeChannelMenu(player, channelKey);
 }
+
 // 직업 도감: 대장장이 광물 도감 / 농부 식재료 도감
 // 발견 기준은 해당 아이템을 인벤토리에 처음 보유한 시점이다.
 // ==========================================
@@ -1381,6 +1384,7 @@ function resetJobProgressForTesting(player) {
 }
 
 // ==========================================
+
 // 던전 1차 시스템: 관리자 명령으로 시험 생성
 // 일반 던전이 기본이며 20% 확률로 중급 던전으로 강화된다.
 // 확률은 DUNGEON_UPGRADE_CHANCE 값으로 조정 가능.
@@ -1509,6 +1513,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 });
 
 // ========================================
+
 // 직업별 상시 능력 시스템
 // ========================================
 
@@ -1677,6 +1682,7 @@ world.afterEvents.entityHurt.subscribe((event) => {
     } catch {}
   });
 });
+
 
 // 블록 파괴 제한
 world.beforeEvents.playerBreakBlock.subscribe((event) => {
@@ -2079,6 +2085,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
 // 네더 특수 광물 획득 시스템
 // ========================================
 
+
 const NETHER_SPECIAL_MINERALS = {
   "minecraft:netherrack": true,
   "minecraft:basalt": true,
@@ -2282,6 +2289,7 @@ system.runInterval(() => {
   }
 }, 100);
 // ========================================
+
 // 거대 화산 생성 시스템
 // ========================================
 
@@ -2538,42 +2546,33 @@ function* generateVolcano() {
   // 4. 6갈래 실제 용암 폭포
   // ========================================
 
-  console.warn("[VolcanoRepair] 실제 용암 폭포 생성 시작");
+  console.warn("[VolcanoRepair] 6갈래 용암 폭포 경로 생성 시작");
 
-  // 화산 정상 외곽에 용암 원천 블록 6개 설치
-  // 이후 용암의 자연 유체 업데이트로 산비탈을 따라 흐르게 한다.
-  const lavaSourceY = topY - 1;
-  const lavaSourceRadius = VOLCANO.topRadius + 3;
-
+  // 자연 유체 업데이트에만 맡기지 않고, 화산 외벽 표면을 따라
+  // 위에서 아래까지 이어지는 연속 용암 경로를 각 방향에 직접 배치한다.
   for (let stream = 0; stream < 6; stream++) {
     const angle = Math.PI * 2 * stream / 6;
+    let streamBlocks = 0;
 
-    const x = Math.floor(
-      VOLCANO.x + Math.cos(angle) * lavaSourceRadius
-    );
+    for (let y = topY - 1; y >= VOLCANO.baseY + 2; y--) {
+      const surfaceRadius = getVolcanoRadius(y, angle);
+      const streamRadius = surfaceRadius + 0.35;
+      const x = Math.round(VOLCANO.x + Math.cos(angle) * streamRadius);
+      const z = Math.round(VOLCANO.z + Math.sin(angle) * streamRadius);
 
-    const z = Math.floor(
-      VOLCANO.z + Math.sin(angle) * lavaSourceRadius
-    );
-
-    try {
-      dimension.runCommand(
-        `setblock ${x} ${lavaSourceY} ${z} lava`
-      );
-
-      console.warn(
-        `[VolcanoRepair] 용암 원천 ${stream + 1}/6 생성: ${x}, ${lavaSourceY}, ${z}`
-      );
-    } catch (error) {
-      console.warn(
-        `[VolcanoRepair] 용암 원천 생성 실패: ${error}`
-      );
+      placeBlock(x, y, z, "minecraft:lava");
+      streamBlocks++;
+      processed++;
+      if (processed % 200 === 0) yield;
     }
 
+    console.warn(
+      `[VolcanoRepair] 용암 폭포 ${stream + 1}/6 경로 생성 완료: ${streamBlocks}블록`
+    );
     yield;
   }
 
-  console.warn("[VolcanoRepair] 6갈래 용암 원천 설치 완료");
+  console.warn("[VolcanoRepair] 6갈래 연속 용암 폭포 생성 완료");
 
   // ========================================
   // 5. 혼합형 나선 등반로
@@ -2666,6 +2665,7 @@ function* generateVolcano() {
 // ========================================
 // 분화구 공중 신전 + 지하 대장장이 전용 강화방
 // ========================================
+
 
 const BLACKSMITH_FORGE = {
   x: 700,
@@ -2939,6 +2939,7 @@ function* generateVolcanoShrineAndForge(dimension) {
 // ========================================
 
 
+
 function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
   try {
     const block = dimension.getBlock({ x, y, z });
@@ -3090,6 +3091,7 @@ function setVolcanoDoorState(dimension, open) {
   else console.warn("[VolcanoDoor] 측면 자동문 변경 실패 " + failed + "블록");
   return failed === 0;
 }
+
 let VOLCANO_REPAIR_COMPLETE = false;
 
 const VOLCANO_DUNGEON = {
@@ -3677,6 +3679,7 @@ function removeVolcanoChunks() {
   console.warn("[VolcanoLoader] 화산 청크 로더 9개 반환 완료");
 }
 
+
 // ========================================
 // 피로도 시스템
 // 최대 피로도 100, 활동으로 증가하고 휴식 중 천천히 감소한다.
@@ -3905,6 +3908,7 @@ world.afterEvents.playerLeave.subscribe((event) => {
   FATIGUE_ACTIONBAR_TICK.delete(event.playerId);
   saveFatigueData();
 });
+
 // ========================================
 // 중앙 마을 / 화폐 / 상점 / 귀환 / 시설 시스템
 // 마을 중심: 오버월드 (0, 0), 기본 구역: 200x200
@@ -4297,10 +4301,10 @@ function* buildMarketStallGen(d,cx,cz,colorA,colorB){
 function* buildTownMarketSquareGen(d){
   // Market Square: four coloured timber houses, six striped stalls and the enlarged round fountain.
   yield* buildTownFountainGen(d);
-  yield* buildMarketHouseGen(d,-14,-11,"minecraft:white_terracotta","minecraft:brick_stairs","minecraft:bricks");
-  yield* buildMarketHouseGen(d,14,-11,"minecraft:yellow_terracotta","minecraft:brick_stairs","minecraft:bricks");
-  yield* buildMarketHouseGen(d,-14,11,"minecraft:light_blue_terracotta","minecraft:brick_stairs","minecraft:bricks");
-  yield* buildMarketHouseGen(d,14,11,"minecraft:pink_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,-32,-14,"minecraft:white_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,32,-14,"minecraft:yellow_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,-32,14,"minecraft:light_blue_terracotta","minecraft:brick_stairs","minecraft:bricks");
+  yield* buildMarketHouseGen(d,32,14,"minecraft:pink_terracotta","minecraft:brick_stairs","minecraft:bricks");
   for(const p of [[-7,-16],[7,-16],[-7,16],[7,16],[-19,0],[19,0]])
     yield* buildMarketStallGen(d,p[0],p[1],"minecraft:red_wool","minecraft:white_wool");
 }
@@ -4516,7 +4520,7 @@ function* buildTownBlacksmithGen(d){
   townSetBlock(d,50,2,53,"minecraft:anvil");
 }
 function* buildTownInteriorsGen(d){
-  for(const [cx,cz] of [[-14,-11],[14,-11],[-14,11],[14,11]]){
+  for(const [cx,cz] of [[-32,-14],[32,-14],[-32,14],[32,14]]){
     townSetBlock(d,cx-2,1,cz-2,"minecraft:barrel");townSetBlock(d,cx+2,1,cz-2,"minecraft:bookshelf");
     townSetBlock(d,cx,1,cz-1,"minecraft:oak_slab");townSetBlock(d,cx,8,cz,"minecraft:lantern");
   }
@@ -4635,8 +4639,8 @@ function* buildTownDepthDetailsGen(d){
 }
 
 function* buildTownFountainGen(d){
-  // Large circular stone basin retained as the centrepiece of the new Market Square.
-  yield* townFillGen(d,-13,1,-13,13,9,13,"minecraft:air");
+  // Large circular basin with a taller central spout and longer four-sided cascades.
+  yield* townFillGen(d,-13,1,-13,13,12,13,"minecraft:air");
   for(let x=-12;x<=12;x++)for(let z=-12;z<=12;z++){
     const r=Math.sqrt(x*x+z*z);
     if(r<=12.5)townSetBlock(d,x,0,z,"minecraft:polished_andesite");
@@ -4646,11 +4650,11 @@ function* buildTownFountainGen(d){
     }
     if(r<=9.5)townSetBlock(d,x,1,z,"minecraft:water");
   }
-  yield* townFillGen(d,-1,2,-1,1,3,1,"minecraft:polished_andesite");
-  townSetBlock(d,0,4,0,"minecraft:water");
+  for(let y=2;y<=7;y++)townSetBlock(d,0,y,0,"minecraft:polished_andesite");
+  townSetBlock(d,0,8,0,"minecraft:water");
   for(const side of ["north","south","east","west"]){
-    for(let step=1;step<=3;step++){
-      const y=4-step;
+    for(let step=1;step<=7;step++){
+      const y=8-step;
       const x=side==="east"?step:side==="west"?-step:0;
       const z=side==="south"?step:side==="north"?-step:0;
       townSetBlock(d,x,y,z,"minecraft:water");
@@ -4684,7 +4688,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] 입체 지붕·실내 인테리어 마을 v18 생성 시작");
+    console.warn("[Town] 입체 지붕·실내 인테리어·분수 개선 마을 v19 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* buildTownMarketSquareGen(d);
     yield* buildTownGuildhallGen(d);
@@ -4730,7 +4734,7 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,18);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,19);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
     console.warn("[Town] 입체 지붕·실내 인테리어 마을 v18 생성 완료");
   }catch(error){
@@ -4759,7 +4763,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=18&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=19&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
