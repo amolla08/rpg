@@ -194,6 +194,40 @@ function showPlayerTradeSession(player, sessionId) {
     }
   });
 }
+function getTradeItemFingerprint(item) {
+  const read = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
+  const durability = read(() => item.getComponent("minecraft:durability")?.damage, null);
+  const enchantments = read(() => {
+    const component = item.getComponent("minecraft:enchantable");
+    return component ? component.getEnchantments().map((entry) => [
+      entry.type?.id || entry.typeId || "",
+      entry.level || 0
+    ]).sort((a, b) => a[0].localeCompare(b[0])) : [];
+  }, []);
+  const dynamicProperties = read(() => item.getDynamicPropertyIds().sort().map((id) => [
+    id, item.getDynamicProperty(id)
+  ]), []);
+  return JSON.stringify({
+    typeId: item.typeId,
+    nameTag: item.nameTag || "",
+    lore: read(() => item.getLore(), []),
+    durability,
+    enchantments,
+    dynamicProperties,
+    tags: read(() => item.getTags().sort(), []),
+    canDestroy: read(() => item.getCanDestroy().sort(), []),
+    canPlaceOn: read(() => item.getCanPlaceOn().sort(), []),
+    keepOnDeath: read(() => item.keepOnDeath, false),
+    lockMode: read(() => item.lockMode, "")
+  });
+}
+function tradeItemMatches(current, offer) {
+  if (!current || current.typeId !== offer.stack.typeId || current.amount < offer.amount) return false;
+  try {
+    if (current.isStackableWith(offer.stack)) return true;
+  } catch {}
+  return getTradeItemFingerprint(current) === offer.fingerprint;
+}
 function showPlayerTradeAddMenu(player, sessionId) {
   const session = PLAYER_TRADES.get(sessionId);
   if (!session) return;
@@ -254,7 +288,7 @@ function showPlayerTradeAddMenu(player, sessionId) {
         amountResult.selection === 2 ? Math.min(10, fresh.amount) : fresh.amount;
       const stack = fresh.clone();
       stack.amount = amount;
-      getTradeOffers(latest, player.id).push({ slot: entry.slot, amount, stack });
+      getTradeOffers(latest, player.id).push({ slot: entry.slot, amount, stack, fingerprint: getTradeItemFingerprint(fresh) });
       resetTradeConfirmations(latest);
       refreshTradePlayers(latest);
     });
@@ -295,7 +329,7 @@ function validateTradeOffers(player, offers) {
   if (!inventory) return false;
   for (const offer of offers) {
     const current = inventory.getItem(offer.slot);
-    if (!current || current.amount < offer.amount || !current.isStackableWith(offer.stack)) return false;
+    if (!tradeItemMatches(current, offer)) return false;
   }
   return true;
 }
