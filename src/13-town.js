@@ -348,22 +348,32 @@ function* buildTownClockTowerGen(d){
   townSetBlock(d,12,28,-4,"minecraft:lightning_rod");townSetBlock(d,12,27,-4,"minecraft:oxidized_copper");townSetBlock(d,12,26,-4,"minecraft:oxidized_copper");
 }
 function* buildTownFountainGen(d){
-  yield* townFillGen(d,-8,0,-8,8,12,8,"minecraft:air");yield* townFillGen(d,-8,0,-8,8,0,8,"minecraft:polished_andesite");
+  // 넓은 하부 수반과 높은 중앙 기둥, 사방의 계단식 물길.
+  yield* townFillGen(d,-8,0,-8,8,12,8,"minecraft:air");
+  yield* townFillGen(d,-8,0,-8,8,0,8,"minecraft:polished_andesite");
   for(let x=-7;x<=7;x++)for(let z=-7;z<=7;z++){
     if(Math.max(Math.abs(x),Math.abs(z))===7)townSetBlock(d,x,1,z,"minecraft:stone_bricks");
     if(Math.max(Math.abs(x),Math.abs(z))===6)townSetBlock(d,x,1,z,"minecraft:water");
   }
-  for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
-    if(Math.max(Math.abs(x),Math.abs(z))===4)townSetStair(d,x,5,z,"minecraft:stone_brick_stairs",Math.abs(x)>Math.abs(z)?(x>0?"west":"east"):(z>0?"north":"south"));
-    if(Math.max(Math.abs(x),Math.abs(z))===3)townSetBlock(d,x,5,z,"minecraft:water");
+  // 중앙 기둥은 물기둥으로 뚫지 않는다. 물은 꼭대기에서 사방 수로로 빠진다.
+  yield* townFillGen(d,-1,2,-1,1,8,1,"minecraft:polished_andesite");
+  townSetBlock(d,0,9,0,"minecraft:water");
+  for(const side of ["north","south","east","west"]){
+    for(let step=1;step<=6;step++){
+      const y=10-step;
+      const x=side==="east"?step:side==="west"?-step:0;
+      const z=side==="south"?step:side==="north"?-step:0;
+      townSetBlock(d,x,y,z,"minecraft:water");
+      townSetStair(d,x,y-1,z,"minecraft:stone_brick_stairs",side);
+      // 물이 각 단에서 한 칸씩 옆으로 퍼지도록 얕은 측면 턱을 둔다.
+      const sx=side==="east"?x:side==="west"?x: x+(side==="north"?1:-1);
+      const sz=side==="north"||side==="south"?z:z+(side==="east"?1:-1);
+      townSetBlock(d,sx,y-1,sz,"minecraft:stone_bricks");
+    }
+    yield;
   }
-  yield* townFillGen(d,-1,2,-1,1,4,1,"minecraft:polished_andesite");
-  for(let y=5;y<=9;y++)townSetBlock(d,0,y,0,"minecraft:water");
-  for(const side of ["north","south","east","west"])for(let i=-2;i<=2;i++){
-    const x=side==="east"?3:side==="west"?-3:i,z=side==="south"?3:side==="north"?-3:i;
-    townSetBlock(d,x,5,z,"minecraft:water");townSetStair(d,x,4,z,"minecraft:stone_brick_stairs",side);
-    townSetBlock(d,x,3,z,"minecraft:water");townSetBlock(d,x,2,z,"minecraft:water");
-  }
+  // 하부 수반으로 떨어지는 마지막 물길을 연결한다.
+  for(const p of [[6,4,0],[-6,4,0],[0,4,6],[0,4,-6]])townSetBlock(d,p[0],p[1],p[2],"minecraft:water");
 }
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
