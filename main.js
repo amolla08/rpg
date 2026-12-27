@@ -2685,7 +2685,7 @@ const VOLCANO_FORGE_AREA = {
   // 용암통로는 용암통로방의 우물 중앙으로 수직 하강
   lavaCorridor: {
     minX: 721, maxX: 725,
-    minZ: 698, maxZ: 702,
+    minZ: 701, maxZ: 705,
     minY: 203, maxY: 232
   }
 };
@@ -2697,7 +2697,7 @@ const VOLCANO_FORGE_AREA = {
 const VOLCANO_AUTO_DOOR = {
   // 용암통로방 천장 겸 용암통로 바닥인 수평 자동 해치
   x: 723,
-  z: 700,
+  z: 703,
   y: BLACKSMITH_FORGE.floorY + BLACKSMITH_FORGE.interiorHeight + 1,
   width: 3,
   height: 1,
@@ -2935,18 +2935,8 @@ function* generateVolcanoShrineAndForge(dimension) {
     }
   }
 
-  // 신전으로 이어지는 다리 중앙에 수직 통로 입구를 뚫고, 테두리를 난간으로 보강한다.
-  for (let x = hatchX - 1; x <= hatchX + 1; x++) {
-    for (let z = hatchZ - 1; z <= hatchZ + 1; z++) put(x, shrineY, z, "minecraft:air");
-  }
-  for (let z = hatchZ - 1; z <= hatchZ + 1; z++) {
-    put(hatchX - 2, shrineY + 1, z, "minecraft:polished_blackstone_wall");
-    put(hatchX + 2, shrineY + 1, z, "minecraft:polished_blackstone_wall");
-  }
-  for (let x = hatchX - 1; x <= hatchX + 1; x++) {
-    put(x, shrineY + 1, hatchZ - 2, "minecraft:polished_blackstone_wall");
-    put(x, shrineY + 1, hatchZ + 2, "minecraft:polished_blackstone_wall");
-  }
+  // 수직 통로의 상단은 다리/신전과 겹치지 않는 용암 호수 남쪽 가장자리에 둔다.
+  // 기존 신전 바닥과 신전 연결 다리는 변경하지 않는다.
 
   // 용암통로방 내부 레버. 레버로 자석석방의 두 번째 문을 제어한다.
   put(719, roomFloorY + 1, 700, "minecraft:lever");
