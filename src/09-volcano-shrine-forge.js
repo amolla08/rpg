@@ -455,7 +455,7 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
       put(x, accessFloorY, z, "minecraft:polished_blackstone_bricks");
       put(x, accessCeilingY, z, "minecraft:polished_blackstone_bricks");
       for (let y = accessFloorY + 1; y < accessCeilingY; y++) {
-        const doorway = x === magnet.minX && z >= 699 && z <= 701 && y <= accessFloorY + 4;
+        const doorway = x === magnet.minX && z >= 699 && z <= 702 && y <= accessFloorY + 4;
         put(x, y, z, doorway ? "minecraft:air" :
           boundary ? "minecraft:polished_blackstone_bricks" : "minecraft:air");
       }
