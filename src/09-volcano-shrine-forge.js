@@ -14,25 +14,25 @@ const VOLCANO_FORGE_AREA = {
 
   // 용암통로 바로 아래의 용암통로방
   lavaRoom: {
-    minX: 718, maxX: 727,
+    minX: 828, maxX: 837,
     minZ: 695, maxZ: 705
   },
 
   // 용암통로방 오른쪽의 자석석방
   lodestoneRoom: {
-    minX: 730, maxX: 738,
+    minX: 840, maxX: 848,
     minZ: 696, maxZ: 704
   },
 
   // 용암통로방과 자석석방 사이의 두 번째 자동문
   doorRoom: {
-    minX: 727, maxX: 730,
+    minX: 837, maxX: 840,
     minZ: 696, maxZ: 704
   },
 
   // 용암통로는 용암통로방의 우물 중앙으로 수직 하강
   lavaCorridor: {
-    minX: 721, maxX: 725,
+    minX: 831, maxX: 835,
     minZ: 698, maxZ: 702,
     minY: 203, maxY: 232
   }
@@ -44,7 +44,7 @@ const VOLCANO_FORGE_AREA = {
 
 const VOLCANO_AUTO_DOOR = {
   // 용암통로방과 자석석방 사이의 자동문
-  x: 728,
+  x: 838,
   z: 700,
   y: BLACKSMITH_FORGE.floorY + 1,
   width: 4,
@@ -57,7 +57,7 @@ const VOLCANO_AUTO_DOOR = {
 
 // 추후 특수 강화 기능에서 사용하는 위치 판정 함수
 function isInsideBlacksmithForge(location) {
-  const half = 7;
+  const half = Math.floor(BLACKSMITH_FORGE.interiorWidth / 2);
 
   return (
     location.x >= BLACKSMITH_FORGE.x - half &&
@@ -236,7 +236,7 @@ function* generateVolcanoShrineAndForge(dimension) {
   }
 
         // ========================================
-        // 6. 15x15 지하 전용 강화방
+        // 6. 13x13 지하 전용 강화방
         // ========================================
 
         const min = -Math.floor(BLACKSMITH_FORGE.interiorWidth / 2);
@@ -390,7 +390,7 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
   const wellZ = VOLCANO_AUTO_DOOR.z;
 
   // 이전에 잘못 배치했던 방/통로를 비운다. 강화방 좌표는 건드리지 않는다.
-  for (let x = 709; x <= 738; x++) {
+  for (let x = 819; x <= 848; x++) {
     for (let z = 694; z <= 706; z++) {
       for (let y = accessFloorY + 1; y <= accessCeilingY; y++) {
         put(x, y, z, "minecraft:air");
@@ -464,7 +464,7 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
   }
 
   // 두 번째 자동문으로 이어지는 짧은 수평 통로.
-  for (let x = 727; x <= 730; x++) {
+  for (let x = 837; x <= 840; x++) {
     for (let z = 698; z <= 702; z++) {
       put(x, accessFloorY, z, "minecraft:polished_blackstone_bricks");
       put(x, accessCeilingY, z, "minecraft:polished_blackstone_bricks");
@@ -478,9 +478,9 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
   }
 
   // 자석석은 방 안에 설치한다. Lv.25 이상 대장장이만 활성화할 수 있다.
-  put(734, accessFloorY + 1, 700, "minecraft:lodestone");
+  put(844, accessFloorY + 1, 700, "minecraft:lodestone");
   for (const [dx, dy, dz] of [[1,0,0],[1,1,0],[1,2,0],[0,1,1],[0,2,1]]) {
-    put(734 + dx, accessFloorY + 1 + dy, 700 + dz, "minecraft:air");
+    put(844 + dx, accessFloorY + 1 + dy, 700 + dz, "minecraft:air");
   }
 
   console.warn("[BlacksmithForge] 수평 자석석방·자동문 통로·밀폐 용암 통로 생성 완료");
