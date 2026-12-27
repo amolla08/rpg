@@ -25,7 +25,7 @@ const TOWN_NPC_ANCHORS = {
   food: { x: 51, z: 9, y: 2 },
   general: { x: 54, z: 41, y: 2 },
   inn: { x: -63, z: -34, y: 2 },
-  guild: { x: 45, z: -43, y: 1 }
+  guild: { x: 45, z: -43, y: 8 }
 };
 
 const TOWN_SHOPS = {
@@ -328,7 +328,9 @@ function* clearLegacyTownBuildingsGen(d){
     [-70,1,-45,-46,25,-25],
     [56,1,42,72,25,62],
     [-76,1,66,-60,25,84],
-    [6,1,-11,19,34,3]
+    [6,1,-11,19,34,3],
+    [35,0,-35,43,7,-27],
+    [60,0,-35,68,7,-27]
   ];
   for(const b of boxes)yield* townFillGen(d,b[0],b[1],b[2],b[3],b[4],b[5],"minecraft:air");
 }
