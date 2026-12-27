@@ -528,7 +528,7 @@ function applyTownMedievalStyleUpgrade(dimension) {
   }
 
   // 광장과 외곽 빈 공간에 가로수·벤치를 배치한다.
-  for (const [x, z] of [[-25,-25],[-25,25],[25,-25],[78,-72],[-78,-72],[78,72],[-78,72]]) {
+  for (const [x, z] of [[78,-72],[-78,-72],[78,72],[-78,72]]) {
     buildTownDecorativeTree(dimension, x, z, 5);
   }
   for (const [x, z] of [[-12,-12],[12,-12],[-12,12],[12,12]]) {
