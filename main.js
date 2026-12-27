@@ -4571,7 +4571,7 @@ function* buildTownInteriorsGen(d){
 
 function* buildTownDepthDetailsGen(d){
   // Add projecting bays, layered window surrounds and stepped buttresses to break up flat facades.
-  for(const [cx,cz] of [[-14,-11],[14,-11],[-14,11],[14,11]]){
+  for(const [cx,cz] of [[-32,-14],[32,-14],[-32,14],[32,14]]){
     const front=cz-5;
     for(let x=cx-2;x<=cx+2;x++){
       townSetBlock(d,x,6,front,"minecraft:dark_oak_slab");
