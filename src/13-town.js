@@ -7,6 +7,7 @@ const TOWN_CENTER = { x: 0, z: 0 };
 const TOWN_HALF_SIZE = 100;
 let TOWN_BASE_Y = 70;
 let TOWN_GENERATION_RUNNING = false;
+let TOWN_WAITING_FOR_VOLCANO = false;
 const TOWN_MONEY_KEY = "rpg_player_money_v1";
 const TOWN_FIRST_JOB_KEY = "rpg_first_job_reward_v1";
 const TOWN_GENERATED_KEY = "rpg_town_generated_v1";
@@ -604,11 +605,18 @@ function teleportToTown(player) {
 function handleTownFirstSpawn(player, initialSpawn) {
   if (!initialSpawn) return;
   startTownGeneration();
-  system.runTimeout(() => {
-    try {
-      teleportToTown(player);
-    } catch {}
-  }, 80);
+  let checks = 0;
+  const waitForTown = () => {
+    if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 8) {
+      try { teleportToTown(player); } catch {}
+      return;
+    }
+    checks++;
+    if (checks < 240) system.runTimeout(waitForTown, 20);
+    else player.sendMessage("§e[마을] 생성이 아직 진행 중입니다. 잠시 후 /scriptevent town:return 로 이동하세요.");
+  };
+  system.runTimeout(waitForTown, 20);
 }
 
 function showTownBalance(player) {
