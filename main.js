@@ -703,7 +703,8 @@ function showPlayerTradeRequest(player) {
     if (result.canceled) {
       const pending = PLAYER_TRADE_REQUESTS.get(player.id);
       if (pending && pending.fromId === request.fromId) PLAYER_TRADE_REQUESTS.delete(player.id);
-      sender.sendMessage("§7[거래 요청] " + player.name + "님이 응답하지 않아 요청이 종료되었습니다.");
+      const currentSender = findTradePlayer(request.fromId);
+      if (currentSender) currentSender.sendMessage("§7[거래 요청] " + player.name + "님이 응답하지 않아 요청이 종료되었습니다.");
       return;
     }
     const latest = PLAYER_TRADE_REQUESTS.get(player.id);
@@ -797,6 +798,8 @@ function showPlayerTradeSession(player, sessionId) {
     } else if (result.selection === cancelIndex) {
       cancelPlayerTrade(latest, "한 플레이어가 거래를 취소했습니다.");
     }
+  }).catch(() => {
+    try { player.sendMessage("§e[거래] 거래 내용이 갱신되었습니다. 거래 메뉴를 다시 열어 확인하세요."); } catch {}
   });
 }
 function getTradeItemFingerprint(item) {
