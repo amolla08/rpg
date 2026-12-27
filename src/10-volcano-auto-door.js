@@ -1,3 +1,6 @@
+const VOLCANO_HATCH_ACTIVATED_KEY = "rpg_volcano_hatch_activated_v1";
+try { VOLCANO_AUTO_DOOR.activated = world.getDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY) === true; } catch {}
+
 function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
   try {
     const block = dimension.getBlock({ x, y, z });
@@ -68,6 +71,7 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   }
 
   VOLCANO_AUTO_DOOR.activated = true;
+  try { world.setDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY, true); } catch (error) { console.warn("[VolcanoDoor] 활성화 상태 저장 실패: " + error); }
   player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다. 천장 해치가 작동합니다.");
   try {
     player.teleport({
