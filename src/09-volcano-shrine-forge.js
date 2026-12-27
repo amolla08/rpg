@@ -20,13 +20,13 @@ const VOLCANO_FORGE_AREA = {
 
   // 용암통로방 오른쪽의 자석석방
   lodestoneRoom: {
-    minX: 730, maxX: 738,
+    minX: 728, maxX: 736,
     minZ: 696, maxZ: 704
   },
 
   // 용암통로방과 자석석방 사이의 두 번째 자동문
   doorRoom: {
-    minX: 727, maxX: 730,
+    minX: 727, maxX: 728,
     minZ: 696, maxZ: 704
   },
 
@@ -463,13 +463,13 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
     if (count % 200 === 0) yield;
   }
 
-  // 두 번째 자동문으로 이어지는 짧은 수평 통로.
-  for (let x = 727; x <= 730; x++) {
+  // 두 방이 맞닿은 벽에 두 번째 자동문을 설치한다.
+  for (let x = 727; x <= 728; x++) {
     for (let z = 698; z <= 702; z++) {
       put(x, accessFloorY, z, "minecraft:polished_blackstone_bricks");
       put(x, accessCeilingY, z, "minecraft:polished_blackstone_bricks");
       for (let y = accessFloorY + 1; y < accessCeilingY; y++) {
-        const passage = z >= 699 && z <= 701 && y <= accessFloorY + 4;
+        const passage = z >= 699 && z <= 702 && y <= accessFloorY + 4;
         const sideWall = z === 698 || z === 702;
         put(x, y, z, passage ? "minecraft:air" :
           sideWall ? "minecraft:polished_blackstone_bricks" : "minecraft:air");
@@ -478,12 +478,12 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
   }
 
   // 자석석은 방 안에 설치한다. Lv.25 이상 대장장이만 활성화할 수 있다.
-  put(734, accessFloorY + 1, 700, "minecraft:lodestone");
+  put(732, accessFloorY + 1, 700, "minecraft:lodestone");
   for (const [dx, dy, dz] of [[1,0,0],[1,1,0],[1,2,0],[0,1,1],[0,2,1]]) {
-    put(734 + dx, accessFloorY + 1 + dy, 700 + dz, "minecraft:air");
+    put(732 + dx, accessFloorY + 1 + dy, 700 + dz, "minecraft:air");
   }
 
-  console.warn("[BlacksmithForge] 수평 자석석방·자동문 통로·밀폐 용암 통로 생성 완료");
+  console.warn("[BlacksmithForge] 용암통로방 옆에 밀착된 자석석방·자동문·밀폐 용암 통로 생성 완료");
   // 자동문 생성 및 감지 시작
   generateVolcanoAutoDoor(dimension);
   startVolcanoAutoDoorController(dimension);
