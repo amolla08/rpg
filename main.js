@@ -4258,7 +4258,7 @@ function* buildMarketStallGen(d,cx,cz,colorA,colorB){
   for(let dx=-2;dx<=2;dx++)for(let dz=-1;dz<=1;dz++)
     townSetBlock(d,cx+dx,5,cz+dz,(dx+2)%2===0?colorA:colorB);
   for(const dx of [-2,2])townSetBlock(d,cx+dx,3,cz+1,"minecraft:barrel");
-  townSetBlock(d,cx,6,cz,"minecraft:lantern");
+  townSetBlock(d,cx,4,cz,"minecraft:lantern");
   yield;
 }
 function* buildTownMarketSquareGen(d){
@@ -4544,7 +4544,7 @@ function* generateTownWorld(d,ids){
       townSetBlock(d,x,0,z,x%7===0?"minecraft:water":"minecraft:farmland");
       if((x+z)%180===0)yield;
     }
-    for(const p of [[-82,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])
+    for(const p of [[-88,-48],[-82,48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])
       yield* buildTownTreeGen(d,p[0],p[1]);
     // Roadside trees: placed outside road widths and clear of the existing building footprints.
     for(const p of [[-7,-40],[7,-40],[-7,-20],[7,-20],[-7,20],[7,20],[-7,40],[7,40],[-25,-32],[25,-32],[-25,32],[25,32]])
