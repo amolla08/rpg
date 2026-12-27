@@ -1,5 +1,3 @@
-const VOLCANO_HATCH_ACTIVATED_KEY = "rpg_volcano_hatch_activated_v1";
-try { VOLCANO_AUTO_DOOR.activated = world.getDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY) === true; } catch {}
 
 function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
   try {
@@ -53,23 +51,6 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   } else {
     player.sendMessage("§c문을 움직이지 못했습니다. 잠시 후 다시 시도하세요.");
   }
-});
-
-// 용암통로 바닥의 제어 자석석: 대장장이 Lv.25 이상이 처음 활성화하면 자동문이 작동한다.
-world.afterEvents.playerInteractWithBlock.subscribe((event) => {
-  const player = event.player;
-  const block = event.block;
-  if (!player || !block || block.typeId !== "minecraft:lodestone") return;
-  const p = block.location;
-  if (p.x !== VOLCANO_DOOR_CONTROL_LODESTONE.x || p.y !== VOLCANO_DOOR_CONTROL_LODESTONE.y || p.z !== VOLCANO_DOOR_CONTROL_LODESTONE.z) return;
-  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
-    player.sendMessage("§c대장장이 Lv.25 이상만 자동문을 활성화할 수 있습니다.");
-    return;
-  }
-  VOLCANO_AUTO_DOOR.activated = true;
-  try { world.setDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY, true); }
-  catch (error) { console.warn("[VolcanoDoor] 활성화 상태 저장 실패: " + error); }
-  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다. 자동문이 작동합니다.");
 });
 
 // 자석석방의 별도 입구 자석석: 대장장이 Lv.25 이상이면 강화방으로 즉시 이동한다.
@@ -141,10 +122,6 @@ function startVolcanoAutoDoorController(dimension) {
   const door = VOLCANO_AUTO_DOOR;
 
   system.runInterval(() => {
-    if (!door.activated) {
-      if (door.open) setVolcanoDoorState(dimension, false);
-      return;
-    }
     const playerNearHatch = world.getAllPlayers().some((player) => {
       if (player.dimension.id !== dimension.id) return false;
       const p = player.location;
