@@ -299,7 +299,7 @@ function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under){
   // Full, continuous steep slate roof: stepped courses rise from both eaves to the ridge.
   const half=Math.floor((x2-x1)/2),ridge=Math.floor((x1+x2)/2);
   for(let layer=0;layer<=half;layer++){
-    const y=roofY+layer,lx=x1+layer,rx=x2-layer;
+    const y=roofY+layer,lx=x1+layer*pitch,rx=x2-layer*pitch;
     for(let z=z1;z<=z2;z++){
       for(let x=lx;x<=rx;x++)townSetBlock(d,x,y,z,under);
       townSetStair(d,lx,y,z,stair,"east");
@@ -356,9 +356,10 @@ function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under){
     townSetBlock(d,ridge,roofY+half+2,z,under);
   }
 }
-function* buildTownGableEndGen(d,centerX,z,baseY,halfWidth,material){
-  for(let rise=0;rise<=halfWidth;rise++){
-    for(let x=centerX-rise;x<=centerX+rise;x++)
+function* buildTownGableEndGen(d,centerX,z,baseY,halfWidth,material,pitch=1){
+  for(let rise=0;rise<=Math.floor(halfWidth/pitch);rise++){
+    const span=halfWidth-rise*pitch;
+    for(let x=centerX-span;x<=centerX+span;x++)
       townSetBlock(d,x,baseY+rise,z,material);
     if(rise%4===0)yield;
   }
@@ -418,16 +419,15 @@ function* buildTownMarketSquareGen(d){
     yield* buildMarketStallGen(d,p[0],p[1],"minecraft:red_wool","minecraft:white_wool");
 }
 function* buildTownGuildhallGen(d){
-  // Guildhall: stone market arcade, jettied oak-and-plaster upper hall, copper roof and clock turret.
-  const x1=-14,x2=14,z1=-52,z2=-38,cx=0,cz=-45;
+  // Guildhall: open stone market arcade, jettied timber hall, copper roof and clock turret.
+  const cx=45,cz=-43,x1=cx-14,x2=cx+14,z1=cz-7,z2=cz+7;
   yield* townFillGen(d,x1,0,z1,x2,0,z2,"minecraft:stone_bricks");
-  for(const x of [-12,-6,0,6,12]){
+  for(const x of [cx-12,cx-6,cx,cx+6,cx+12]){
     for(const z of [z1+1,z2-1])for(let y=1;y<=7;y++)
       townSetBlock(d,x,y,z,y===1||y===7?"minecraft:polished_andesite":"minecraft:stone_brick_wall");
   }
-  for(const z of [z1+1,z2-1])for(let x=x1+1;x<=x2-1;x++){
-    if(x%3===0)townSetBlock(d,x,7,z,"minecraft:stone_bricks");
-  }
+  for(const z of [z1+1,z2-1])for(let x=x1+1;x<=x2-1;x++)
+    if((x-cx)%3===0)townSetBlock(d,x,7,z,"minecraft:stone_bricks");
   // Upper floor projects over the arcade on corbels.
   yield* townFillGen(d,x1-1,8,z1-1,x2+1,8,z2+1,"minecraft:dark_oak_planks");
   for(let x=x1-1;x<=x2+1;x++)for(let z=z1-1;z<=z2+1;z++){
@@ -435,42 +435,42 @@ function* buildTownGuildhallGen(d){
     if(edge)for(let y=9;y<=15;y++)
       townSetBlock(d,x,y,z,(y===9||y===15||x===x1-1||x===x2+1)?"minecraft:dark_oak_log":"minecraft:smooth_sandstone");
   }
-  for(const x of [-10,-5,0,5,10]){
+  for(const x of [cx-10,cx-5,cx,cx+5,cx+10]){
     for(let y=10;y<=13;y++)townSetBlock(d,x,y,z2+1,"minecraft:glass_pane");
     townSetBlock(d,x,14,z2+1,"minecraft:dark_oak_slab");
   }
-  for(const x of [x1-1,x2+1])for(let z of [z1-1,z2+1])
+  for(const x of [x1-1,x2+1])for(const z of [z1-1,z2+1])
     for(let y=9;y<=15;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
-  yield* buildTownGableRoofGen(d,-12,z1,12,z2,16,"minecraft:oxidized_cut_copper_stairs","minecraft:oxidized_cut_copper");
-  // The roof's two gable faces are closed with ochre plaster and timber framing.
-  yield* buildTownGableEndGen(d,0,z1,16,12,"minecraft:smooth_sandstone");
-  yield* buildTownGableEndGen(d,0,z2,16,12,"minecraft:smooth_sandstone");
-  // Clock turret and four-sided clock face.
-  for(let y=29;y<=36;y++)for(let x=-2;x<=2;x++)for(let z=-47;z<=-43;z++){
-    const edge=Math.abs(x)===2||z===-47||z===-43;
+  yield* buildTownGableRoofGen(d,cx-12,z1,cx+12,z2,16,"minecraft:oxidized_cut_copper_stairs","minecraft:oxidized_cut_copper");
+  yield* buildTownGableEndGen(d,cx,z1,16,12,"minecraft:smooth_sandstone");
+  yield* buildTownGableEndGen(d,cx,z2,16,12,"minecraft:smooth_sandstone");
+  // Four-sided clock turret, fully capped copper spire and gilded finial.
+  for(let y=29;y<=36;y++)for(let x=cx-2;x<=cx+2;x++)for(let z=cz-2;z<=cz+2;z++){
+    const edge=x===cx-2||x===cx+2||z===cz-2||z===cz+2;
     townSetBlock(d,x,y,z,edge?"minecraft:oxidized_cut_copper":"minecraft:air");
   }
   for(const side of ["north","south","east","west"]){
     for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
       if(Math.sqrt(a*a+b*b)>2)continue;
-      let x,z;
-      if(side==="north"||side==="south"){x=a;z=side==="north"?-48:-42;}
-      else{x=side==="west"?-3:3;z=-45+a;}
-      const edge=Math.sqrt(a*a+b*b)>=1.6;
-      townSetBlock(d,x,34+b,z,edge?"minecraft:gold_block":"minecraft:light_blue_stained_glass");
+      const x=side==="north"||side==="south"?cx+a:(side==="west"?cx-3:cx+3);
+      const z=side==="north"?cz-3:side==="south"?cz+3:cz+a;
+      townSetBlock(d,x,34+b,z,Math.sqrt(a*a+b*b)>=1.6?"minecraft:gold_block":"minecraft:light_blue_stained_glass");
     }
-    let x,z;
-    if(side==="north"||side==="south"){x=0;z=side==="north"?-49:-41;}
-    else{x=side==="west"?-4:4;z=-45;}
-    townSetBlock(d,x,34,z,"minecraft:polished_blackstone_bricks");
-    townSetBlock(d,side==="north"||side==="south"?1:x,35,side==="north"||side==="south"?z:-44,"minecraft:gold_block");
+    if(side==="north"||side==="south"){
+      const z=side==="north"?cz-4:cz+4;
+      townSetBlock(d,cx,34,z,"minecraft:polished_blackstone_bricks");
+      townSetBlock(d,cx+1,35,z,"minecraft:gold_block");
+    }else{
+      const x=side==="west"?cx-4:cx+4;
+      townSetBlock(d,x,34,cz,"minecraft:polished_blackstone_bricks");
+      townSetBlock(d,x,35,cz+1,"minecraft:gold_block");
+    }
   }
-  for(let y=37;y<=40;y++)townSetBlock(d,0,y,-45,"minecraft:oxidized_cut_copper");
-  townSetBlock(d,0,41,-45,"minecraft:gold_block");
-  townSetBlock(d,0,42,-45,"minecraft:lightning_rod");
-  for(const x of [-12,12])for(const z of [z1+1,z2-1]){
+  for(let y=37;y<=40;y++)townSetBlock(d,cx,y,cz,"minecraft:oxidized_cut_copper");
+  townSetBlock(d,cx,41,cz,"minecraft:gold_block");
+  townSetBlock(d,cx,42,cz,"minecraft:lightning_rod");
+  for(const x of [x1+2,x2-2])for(const z of [z1+2,z2-2])
     townSetBlock(d,x,8,z,"minecraft:lantern");
-  }
 }
 function* buildTownTavernGen(d){
   // Corner Tavern: rubble-stone ground floor, two jettied timber storeys, complete cross-gabled roofs.
@@ -506,9 +506,9 @@ function* buildTownTavernGen(d){
   for(const x of [-76,-68,-60,-54])for(let y=19;y<=21;y++)
     townSetBlock(d,x,y,z2,"minecraft:glass_pane");
   // Main roof: full red-tile slopes, sealed ridge and closed gable ends.
-  yield* buildTownGableRoofGen(d,-79,z1+1,-55,z2-1,23,"minecraft:brick_stairs","minecraft:bricks");
-  yield* buildTownGableEndGen(d,-67,z1,23,12,"minecraft:white_terracotta");
-  yield* buildTownGableEndGen(d,-67,z2,23,12,"minecraft:white_terracotta");
+  yield* buildTownGableRoofGen(d,-79,z1+1,-55,z2-1,18,"minecraft:brick_stairs","minecraft:bricks",2);
+  yield* buildTownGableEndGen(d,-67,z1,18,12,"minecraft:white_terracotta",2);
+  yield* buildTownGableEndGen(d,-67,z2,18,12,"minecraft:white_terracotta",2);
   // Corner turret, slate cone and two chimney stacks.
   for(let y=1;y<=22;y++)for(const [dx,dz] of [[0,-3],[2,-2],[3,0],[2,2],[0,3],[-2,2],[-3,0],[-2,-2]])
     townSetBlock(d,-55+dx,y,-46+dz,"minecraft:polished_andesite");
@@ -552,9 +552,9 @@ function* buildTownBakeryGen(d){
   for(const x of [x1-1,x2+1])for(const z of [z1-1,z2+1])
     for(let y=9;y<=14;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
   // Roof courses and closed gables.
-  yield* buildTownGableRoofGen(d,45,z1+1,61,z2-1,15,"minecraft:mangrove_stairs","minecraft:mangrove_planks");
-  yield* buildTownGableEndGen(d,cx,z1,15,8,"minecraft:white_terracotta");
-  yield* buildTownGableEndGen(d,cx,z2,15,8,"minecraft:white_terracotta");
+  yield* buildTownGableRoofGen(d,45,z1+1,61,z2-1,14,"minecraft:mangrove_stairs","minecraft:mangrove_planks");
+  yield* buildTownGableEndGen(d,cx,z1,14,8,"minecraft:white_terracotta");
+  yield* buildTownGableEndGen(d,cx,z2,14,8,"minecraft:white_terracotta");
   // Brick oven tower behind the shop, with a glowing mouth and a complete cap.
   for(let x=58;x<=63;x++)for(let z=22;z<=28;z++){
     const edge=x===58||x===63||z===22||z===28;
@@ -718,7 +718,7 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"general",62,20,"잡화상");
     spawnTownNpc(d,"inn",-61,-35,"여관 주인");
     spawnTownNpc(d,"repair",64,52,"수리 담당");
-    spawnTownNpc(d,"guild",0,-43,"길드 안내원");
+    spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
     world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,14);
