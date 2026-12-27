@@ -4638,7 +4638,8 @@ function* buildTownFountainGen(d){
   // Continuous raised basin rim: the water channel stays enclosed on every side.
   for(let x=-7;x<=7;x++)for(let z=-7;z<=7;z++){
     if(Math.max(Math.abs(x),Math.abs(z))===7){
-      for(let y=1;y<=4;y++)townSetBlock(d,x,y,z,"minecraft:stone_bricks");
+      // The rim rises above the fountain's highest water level.
+      for(let y=1;y<=9;y++)townSetBlock(d,x,y,z,"minecraft:stone_bricks");
     }
     if(Math.max(Math.abs(x),Math.abs(z))===6)townSetBlock(d,x,1,z,"minecraft:water");
   }
