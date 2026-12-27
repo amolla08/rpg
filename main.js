@@ -3310,13 +3310,15 @@ function startVolcanoAutoDoorController(dimension) {
 
 function setVolcanoDoorState(dimension, open) {
   const door = VOLCANO_AUTO_DOOR;
+  let failed = 0;
   for (let dx = -1; dx <= 1; dx++) {
     for (let dz = -1; dz <= 1; dz++) {
-      dimension.getBlock({ x: door.x + dx, y: door.y, z: door.z + dz })
-        ?.setType(open ? "minecraft:air" : door.closedBlock);
+      if (!volcanoDoorSetBlock(dimension, door.x + dx, door.y, door.z + dz,
+        open ? "minecraft:air" : door.closedBlock)) failed++;
     }
   }
   door.open = open;
+  if (failed) console.warn(`[VolcanoDoor] 상태 변경 실패 ${failed}개`);
   console.warn(open ? "[VolcanoDoor] 천장 해치 열림" : "[VolcanoDoor] 천장 해치 닫힘");
 }
 
