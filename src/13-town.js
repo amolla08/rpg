@@ -403,8 +403,40 @@ function buildTownWindow(dimension, x, y, z) {
   townSetBlock(dimension, x - 1, y, z, "minecraft:dark_oak_trapdoor");
   townSetBlock(dimension, x + 1, y, z, "minecraft:dark_oak_trapdoor");
 }
+function buildTownDecorativeTree(dimension, x, z, height = 5) {
+  for (let y = 1; y <= height; y++) {
+    townSetBlock(dimension, x, TOWN_BASE_Y + y, z, "minecraft:spruce_log");
+  }
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dy = height - 1; dy <= height + 1; dy++) {
+        if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy - height) > 5) continue;
+        townSetBlock(dimension, x + dx, TOWN_BASE_Y + dy, z + dz, "minecraft:spruce_leaves");
+      }
+    }
+  }
+  townSetBlock(dimension, x, TOWN_BASE_Y + height + 2, z, "minecraft:lantern");
+}
+
+function buildTownBench(dimension, x, z, facing = "north") {
+  const stair = facing === "north" ? "minecraft:spruce_stairs" :
+    facing === "south" ? "minecraft:spruce_stairs" :
+    "minecraft:spruce_stairs";
+  townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, stair);
+  townSetBlock(dimension, x + 1, TOWN_BASE_Y + 1, z, stair);
+  townSetBlock(dimension, x, TOWN_BASE_Y + 2, z - 1, "minecraft:oak_sign");
+  townSetBlock(dimension, x + 1, TOWN_BASE_Y + 2, z - 1, "minecraft:oak_sign");
+}
+
+function buildTownPlanter(dimension, x, z) {
+  townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:composter");
+  townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:flowering_azalea_leaves");
+  townSetBlock(dimension, x + 1, TOWN_BASE_Y + 1, z, "minecraft:barrel");
+  townSetBlock(dimension, x + 1, TOWN_BASE_Y + 2, z, "minecraft:poppy");
+}
+
 function applyTownMedievalStyleUpgrade(dimension) {
-  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 2) return;
+  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 3) return;
   // 기존 건물의 위치와 기능은 유지하고, 정면 창문·벽등·목재 장식만 덧붙인다.
   const fronts = [
     [0, -40, 0, 8], [0, 54, 0, 6],
@@ -466,8 +498,57 @@ function applyTownMedievalStyleUpgrade(dimension) {
     townSetBlock(dimension, x, TOWN_BASE_Y + 1, 41, "minecraft:spruce_stairs");
     townSetBlock(dimension, x, TOWN_BASE_Y + 2, 41, "minecraft:lantern");
   }
-  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 2);
-  console.warn("[Town] 중세 판타지 마을 외관 업그레이드 완료");
+  // 광장 분수 주변을 장식해 중앙 랜드마크를 더 뚜렷하게 만든다.
+  for (const [x, z] of [[-5,-5],[-5,5],[5,-5],[5,5]]) {
+    townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:stone_brick_stairs");
+    townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:lantern");
+  }
+  for (const [x, z] of [[-7,-7],[-7,7],[7,-7],[7,7]]) {
+    townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:chiseled_stone_bricks");
+  }
+
+  // 건물 지붕에 처마·굴뚝·깃발을 추가한다. 출입구와 NPC 위치는 비워 둔다.
+  const roofDetails = [
+    [-8,-48,8], [8,-48,8], [-7,48,6], [7,48,6],
+    [32,-28,5], [44,-28,5], [52,-28,5], [64,-28,5],
+    [32,28,5], [44,28,5], [52,28,5], [64,28,5],
+    [-68,-35,7], [-48,-35,7], [58,52,5], [70,52,5],
+    [-74,75,5], [-62,75,5]
+  ];
+  for (const [x, z, h] of roofDetails) {
+    townSetBlock(dimension, x, TOWN_BASE_Y + h + 1, z, "minecraft:dark_oak_slab");
+    townSetBlock(dimension, x, TOWN_BASE_Y + h + 2, z, "minecraft:campfire");
+    townSetBlock(dimension, x, TOWN_BASE_Y + h + 3, z, "minecraft:stone_brick_wall");
+  }
+
+  // 상점 앞 화분과 벽등으로 거리의 생활감을 높인다.
+  for (const [x, z] of [[32,-22],[44,-22],[52,-22],[64,-22],
+    [32,34],[44,34],[52,34],[64,34],[-68,-25],[-48,-25],[58,58],[70,58]]) {
+    buildTownPlanter(dimension, x, z);
+  }
+
+  // 광장과 외곽 빈 공간에 가로수·벤치를 배치한다.
+  for (const [x, z] of [[-25,-25],[-25,25],[25,-25],[78,-72],[-78,-72],[78,72],[-78,72]]) {
+    buildTownDecorativeTree(dimension, x, z, 5);
+  }
+  for (const [x, z] of [[-12,-12],[12,-12],[-12,12],[12,12]]) {
+    buildTownBench(dimension, x, z);
+  }
+
+  // 길드·여관·대장간 앞에 직업/휴식 구역을 구분하는 장식 기둥을 추가한다.
+  for (const [x, z, banner] of [
+    [-12,-48,"minecraft:blue_wool"], [12,-48,"minecraft:blue_wool"],
+    [-10,48,"minecraft:red_wool"], [10,48,"minecraft:red_wool"],
+    [-72,-35,"minecraft:orange_wool"], [-44,-35,"minecraft:orange_wool"]
+  ]) {
+    townSetBlock(dimension, x, TOWN_BASE_Y + 1, z, "minecraft:stone_brick_wall");
+    townSetBlock(dimension, x, TOWN_BASE_Y + 2, z, "minecraft:oak_fence");
+    townSetBlock(dimension, x, TOWN_BASE_Y + 3, z, banner);
+    townSetBlock(dimension, x, TOWN_BASE_Y + 4, z, "minecraft:lantern");
+  }
+
+  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 3);
+  console.warn("[Town] 중세 판타지 마을 디테일 업그레이드 완료");
 }
 
 function findTownSurfaceY(dimension) {
@@ -484,7 +565,7 @@ function startTownGeneration() {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
       const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
       if (typeof savedY === "number") TOWN_BASE_Y = savedY;
-      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 2) {
+      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 3) {
         const dimension = world.getDimension("overworld");
         system.runTimeout(() => {
           try { applyTownMedievalStyleUpgrade(dimension); }
