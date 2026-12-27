@@ -313,7 +313,7 @@ function* buildTownClockTowerGen(d){
     if(y%3===0)yield;}
   for(const fz of [z1-1,z2+1]){for(let dx=-3;dx<=3;dx++)for(let dy=-3;dy<=3;dy++)
     townSetBlock(d,12+dx,10+dy,fz,Math.max(Math.abs(dx),Math.abs(dy))===3?"minecraft:polished_blackstone":"minecraft:calcite");
-    const face=fz<0?fz-1:fz;
+    const face=fz<0?fz-1:fz+1;
     for(const [dx,dy] of [[0,3],[3,0],[0,-3],[-3,0],[0,2],[2,0],[0,-2],[-2,0]])townSetBlock(d,12+dx,10+dy,face,"minecraft:gold_block");
     townSetBlock(d,12,10,face,"minecraft:gold_block");townSetBlock(d,12,11,face,"minecraft:iron_bars");townSetBlock(d,12,12,face,"minecraft:iron_bars");townSetBlock(d,13,10,face,"minecraft:iron_bars");
   }
@@ -389,6 +389,7 @@ function startTownGeneration(){
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
   const areas=[[-112,-1,-112,-1],[0,111,-112,-1],[-112,-1,0,111],[0,111,0,111]];
   (async()=>{const created=[];try{for(let i=0;i<4;i++){const a=areas[i],id=ids[i];
+    try{world.tickingAreaManager.removeTickingArea(id);}catch{}
     await world.tickingAreaManager.createTickingArea(id,{dimension:d,from:{x:a[0],y:-64,z:a[2]},to:{x:a[1],y:319,z:a[3]}});created.push(id);}
     console.warn("[TownLoader] 마을 청크 4구역 로딩 완료");system.runJob(generateTownWorld(d,created));
   }catch(e){for(const id of created)try{world.tickingAreaManager.removeTickingArea(id);}catch{}TOWN_GENERATION_RUNNING=false;console.warn("[TownLoader] 로딩 실패 "+e);}})();
