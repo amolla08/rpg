@@ -52,7 +52,7 @@ const VOLCANO_AUTO_DOOR = {
   closedBlock: "minecraft:polished_blackstone_bricks",
   openBlock: "minecraft:air",
   open: false,
-  activated: true
+  activated: false
 };
 
 const VOLCANO_ROOM_DOOR = {
