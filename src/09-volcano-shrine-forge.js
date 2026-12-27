@@ -148,6 +148,20 @@ function* generateVolcanoShrineAndForge(dimension) {
     put(x,y,z,"minecraft:air"); if(count%200===0)yield;
   }
 
+  // Re-seal the crater lake after bridge construction and old-corridor cleanup.
+  // Recreate source lava on both sides to remove dry seams left by the late bridge placement.
+  const craterLakeY = VOLCANO.baseY + VOLCANO.height - 8;
+  let lakeBlocks = 0;
+  for (let dx = -36; dx <= 36; dx++) {
+    for (let dz = -36; dz <= 36; dz++) {
+      if (dx * dx + dz * dz > 36 * 36) continue;
+      const x = cx + dx, z = cz + dz;
+      const onBridge = x >= cx + 18 && x <= cx + 47 && Math.abs(z - cz) <= 1;
+      if (!onBridge) put(x, craterLakeY, z, "minecraft:lava");
+      if (++lakeBlocks % 200 === 0) yield;
+    }
+  }
+
   // A. 대장장이 전용 강화방: 두 방의 아래쪽에 둔 독립 공간.
   const forgeMinX=BLACKSMITH_FORGE.x-7,forgeMaxX=BLACKSMITH_FORGE.x+7;
   const forgeMinZ=BLACKSMITH_FORGE.z-7,forgeMaxZ=BLACKSMITH_FORGE.z+7;
@@ -192,8 +206,18 @@ function* generateVolcanoShrineAndForge(dimension) {
   for(let z=VOLCANO_AUTO_DOOR.z-1;z<=VOLCANO_AUTO_DOOR.z+1;z++)
     for(let y=VOLCANO_AUTO_DOOR.y;y<VOLCANO_AUTO_DOOR.y+VOLCANO_AUTO_DOOR.height;y++)
       put(VOLCANO_AUTO_DOOR.x,y,z,VOLCANO_AUTO_DOOR.closedBlock);
-  // 용암통로방 오른쪽 벽의 레버로 자석석방 문을 제어한다.
-  put(710,roomFloorY+1,700,"minecraft:lever");
+  // 바닥에 부착된 레버 방향을 명시해 뒤집혀 설치되지 않게 한다.
+  try {
+    dimension.getBlock({x:710,y:roomFloorY+1,z:700}).setPermutation(
+      BlockPermutation.resolve("minecraft:lever", {
+        lever_direction: "up_north_south",
+        open_bit: false
+      })
+    );
+  } catch (error) {
+    console.warn("[VolcanoStructure] 레버 방향 설정 실패: " + error);
+    put(710,roomFloorY+1,700,"minecraft:lever");
+  }
 
   // D. 자석석방: 용암통로방 오른쪽에 같은 높이로 연결한다.
   for(let x=magnetRoom.minX;x<=magnetRoom.maxX;x++)for(let z=magnetRoom.minZ;z<=magnetRoom.maxZ;z++){
