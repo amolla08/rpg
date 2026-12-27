@@ -2750,11 +2750,6 @@ function* generateVolcanoShrineAndForge(dimension) {
     }
   }
 
-  // 부서진 공중 잔해 장식
-  for (const [dx, dy, dz] of [
-    [-20,2,-8],[-19,1,-7],[19,3,9],[20,2,10],[-8,4,19],[-7,3,20],[9,2,-20],[10,1,-19]
-  ]) put(cx + dx, shrineY + dy, cz + dz, "minecraft:polished_blackstone_bricks");
-
   // 3. 중앙 제단: 11x11 테두리와 용암 잠수 지점
   for (let dx = -5; dx <= 5; dx++) {
     for (let dz = -5; dz <= 5; dz++) {
