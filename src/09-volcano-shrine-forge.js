@@ -477,6 +477,17 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
     }
   }
 
+  // 이전 버전에서 자석석방 위에 남긴 굴뚝·연통 잔재를 제거한다.
+  // 방 천장 위는 화산 암반으로 완전히 메워 굴뚝이나 빈 수직 통로가 남지 않게 한다.
+  for (let x = magnet.minX; x <= magnet.maxX; x++) {
+    for (let z = magnet.minZ; z <= magnet.maxZ; z++) {
+      for (let y = accessCeilingY + 1; y <= Math.min(shrineY - 1, 240); y++) {
+        put(x, y, z, "minecraft:basalt");
+        if (count % 200 === 0) yield;
+      }
+    }
+  }
+
   // 자석석은 방 안에 설치한다. Lv.25 이상 대장장이만 활성화할 수 있다.
   put(732, accessFloorY + 1, 700, "minecraft:lodestone");
   for (const [dx, dy, dz] of [[1,0,0],[1,1,0],[1,2,0],[0,1,1],[0,2,1]]) {
