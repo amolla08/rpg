@@ -2296,7 +2296,7 @@ system.runInterval(() => {
 const VOLCANO = {
   x: 700,
   z: 700,
-  baseY: 64,
+  baseY: -1,
   height: 180,
   baseRadius: 230,
   topRadius: 65,
@@ -2638,7 +2638,7 @@ function* generateVolcano() {
   // 이어지는 던전 생성기가 이 영역을 다시 채우므로 던전 구조는 보존된다.
   for (let x = 693; x <= 707; x++) {
     for (let z = 693; z <= 707; z++) {
-      for (let y = 180; y <= 217; y++) {
+      for (let y = 115; y <= 152; y++) {
         try {
           const block = dimension.getBlock({ x, y, z });
           if (block) block.setType("minecraft:air");
@@ -2670,7 +2670,7 @@ function* generateVolcano() {
 const BLACKSMITH_FORGE = {
   x: 700,
   z: 700,
-  floorY: 80,
+  floorY: 15,
   interiorWidth: 13,
   interiorHeight: 14
 };
@@ -2679,11 +2679,11 @@ const BLACKSMITH_FORGE = {
 // ========================================
 
 const VOLCANO_FORGE_AREA = {
-  floorY: 202,
+  floorY: 137,
   lavaRoom: { minX: 703, maxX: 712, minZ: 695, maxZ: 705 },
   lodestoneRoom: { minX: 713, maxX: 721, minZ: 696, maxZ: 704 },
   doorRoom: { minX: 712, maxX: 713, minZ: 699, maxZ: 701 },
-  lavaCorridor: { minX: 698, maxX: 702, minZ: 698, maxZ: 702, minY: 203, maxY: 236 }
+  lavaCorridor: { minX: 698, maxX: 702, minZ: 698, maxZ: 702, minY: 138, maxY: 171 }
 };
 
 const VOLCANO_AUTO_DOOR = {
@@ -2733,7 +2733,7 @@ function* generateVolcanoShrineAndForge(dimension) {
     count++;
   };
 
-  const shrineY = VOLCANO.baseY + VOLCANO.height - 7; // Y=237, 용암 호수(Y=236) 바로 위
+  const shrineY = VOLCANO.baseY + VOLCANO.height - 7; // Y=172, 용암 호수(Y=171) 바로 위
   const cx = VOLCANO.x;
   const cz = VOLCANO.z;
 
@@ -2817,7 +2817,7 @@ function* generateVolcanoShrineAndForge(dimension) {
   // 기존 던전과 겹치던 강화방 흔적은 던전 생성 전에 정리했다.
   // 여기서는 던전 내부를 지우지 않는다.
   // 구형 방과 통로를 제거하되 신전으로 이어지는 다리 블록은 보존한다.
-  for(let x=698;x<=736;x++)for(let z=695;z<=705;z++)for(let y=202;y<=shrineY-1;y++){
+  for(let x=698;x<=736;x++)for(let z=695;z<=705;z++)for(let y=137;y<=shrineY-1;y++){
     const bridgeY=x>=cx+18&&x<=cx+47?Math.floor(shrineY-((x-(cx+18))/29)*4):-999;
     if(z>=cz-1&&z<=cz+1&&y>=bridgeY&&y<=bridgeY+2)continue;
     put(x,y,z,"minecraft:air"); if(count%200===0)yield;
@@ -3096,7 +3096,7 @@ let VOLCANO_REPAIR_COMPLETE = false;
 
 const VOLCANO_DUNGEON = {
   x: 700,
-  y: 105,
+  y: 40,
   z: 700,
   width: 111,
   height: 97,
@@ -4199,10 +4199,10 @@ function* buildTownRoadGen(d,x1,z1,x2,z2,width=5){
   const h=Math.floor(width/2),minX=x1===x2?x1-h:Math.min(x1,x2),maxX=x1===x2?x1+h:Math.max(x1,x2);
   const minZ=z1===z2?z1-h:Math.min(z1,z2),maxZ=z1===z2?z1+h:Math.max(z1,z2);
   let n=0;
-  // Place the road directly above the natural ground block at Y=-1.
-  const y=TOWN_BASE_Y;
+  // Player feet are at Y=0; place the stone-brick road block at Y=-1.
+  const y=TOWN_BASE_Y-1;
   for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
-    townSetBlock(d,x,y,z,"minecraft:stone");
+    townSetBlock(d,x,y,z,"minecraft:stone_bricks");
     townSetBlock(d,x,y+1,z,"minecraft:air");townSetBlock(d,x,y+2,z,"minecraft:air");
     if(++n%80===0)yield;
   }
@@ -4734,7 +4734,7 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,22);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,23);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
     console.warn("[Town] 입체 지붕·실내 인테리어 마을 v20 생성 완료");
   }catch(error){
@@ -4763,7 +4763,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=22&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=23&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
