@@ -79,12 +79,14 @@ function isInsideBlacksmithForge(location) {
 
 function* generateVolcanoShrineAndForge(dimension) {
   let count = 0;
+  let failedWrites = 0;
   const put = (x, y, z, type) => {
     try {
       const block = dimension.getBlock({ x, y, z });
-      if (block) block.setType(type);
+      if (!block) { failedWrites++; return; }
+      block.setType(type);
     } catch (error) {
-      // 청크/높이 접근 실패
+      failedWrites++;
     }
     count++;
   };
@@ -480,7 +482,9 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
     put(732 + dx, accessFloorY + 1 + dy, 700 + dz, "minecraft:air");
   }
 
-  console.warn("[BlacksmithForge] 용암통로 아래 천장 해치·레버식 오른쪽 문·자석석방 생성 완료");
+  console.warn(failedWrites
+    ? `[VolcanoStructure] 생성 중 블록 접근 실패 ${failedWrites}회. 청크 로더/접근 범위를 확인해야 합니다.`
+    : "[VolcanoStructure] 용암통로 아래 천장 해치·레버식 오른쪽 문·자석석방 생성 완료");
   generateVolcanoAutoDoor(dimension);
   startVolcanoAutoDoorController(dimension);
   console.warn("[VolcanoStructure] 공중 신전 및 전용 강화방 생성 완료");
