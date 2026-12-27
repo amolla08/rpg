@@ -297,25 +297,25 @@ function* buildTownRoadGen(d,x1,z1,x2,z2,width=5){
   }
 }
 function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under,pitch=1){
-  // Build a steep pitched roof with a stair course at every x position.
+  // The gable walls stay behind the roof; a two-block eave projects past both gable faces.
+  // Each roof course uses a correctly oriented stair, rising continuously toward the ridge.
   const center=Math.floor((x1+x2)/2);
+  const roofZ1=z1-2,roofZ2=z2+2;
+  const riseAt=x=>Math.floor(Math.min(x-x1,x2-x)/Math.max(1,pitch));
   for(let x=x1;x<=x2;x++){
-    const rise=Math.floor(Math.min(x-x1,x2-x)/Math.max(1,pitch)),y=roofY+rise;
-    for(let z=z1;z<=z2;z++){
+    const rise=riseAt(x),y=roofY+rise;
+    for(let z=roofZ1;z<=roofZ2;z++){
       for(let fy=roofY;fy<y;fy++)townSetBlock(d,x,fy,z,under);
       if(x===center)townSetBlock(d,x,y,z,under);
       else townSetStair(d,x,y,z,stair,x<center?"west":"east");
     }
     if((x-x1)%3===0)yield;
   }
-  for(let z=z1-1;z<=z2+1;z++){
+  // Raised underside eaves extend one more block beyond each sloping roof edge.
+  for(let z=roofZ1;z<=roofZ2;z++){
     townSetStair(d,x1-1,roofY,z,stair,"west",true);
     townSetStair(d,x2+1,roofY,z,stair,"east",true);
-    townSetBlock(d,center,roofY+Math.floor(Math.min(center-x1,x2-center)/Math.max(1,pitch)),z,under);
-  }
-  for(let x=x1;x<=x2;x++){
-    const rise=Math.floor(Math.min(x-x1,x2-x)/Math.max(1,pitch));
-    townSetBlock(d,x,roofY+rise,z1-1,under);townSetBlock(d,x,roofY+rise,z2+1,under);
+    townSetBlock(d,center,roofY+riseAt(center),z,under);
   }
 }
 function* clearLegacyTownBuildingsGen(d){
@@ -777,7 +777,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] 입체 지붕·실내 인테리어·분수 개선 마을 v19 생성 시작");
+    console.warn("[Town] 입체 지붕·실내 인테리어·분수 개선 마을 v20 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* buildTownMarketSquareGen(d);
     yield* buildTownGuildhallGen(d);
@@ -823,9 +823,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,19);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,20);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] 입체 지붕·실내 인테리어 마을 v18 생성 완료");
+    console.warn("[Town] 입체 지붕·실내 인테리어 마을 v20 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -852,7 +852,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=19&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=20&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
