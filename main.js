@@ -3020,7 +3020,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
       const job = getJob(player);
       const level = getJobLevel(player, "smith");
       if (job !== "smith" || level < 25) {
-        player.sendMessage("§c[화산 신전] 자격을 갖추지 못한 자, 돌아가라.");
+        player.onScreenDisplay.setActionBar("§c[화산 신전] 자격을 갖추지 못한 자, 돌아가라.");
         return;
       }
 
