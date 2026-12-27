@@ -288,8 +288,8 @@ function* buildTownRoadGen(d,x1,z1,x2,z2,width=5){
   const h=Math.floor(width/2),minX=x1===x2?x1-h:Math.min(x1,x2),maxX=x1===x2?x1+h:Math.max(x1,x2);
   const minZ=z1===z2?z1-h:Math.min(z1,z2),maxZ=z1===z2?z1+h:Math.max(z1,z2);
   let n=0;
-  // All town structures are built at TOWN_BASE_Y; do not pave at natural terrain height.
-  const y=TOWN_BASE_Y;
+  // Place the road one block above the natural ground at Y=0.
+  const y=TOWN_BASE_Y+1;
   for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
     townSetBlock(d,x,y,z,"minecraft:stone");
     townSetBlock(d,x,y+1,z,"minecraft:air");townSetBlock(d,x,y+2,z,"minecraft:air");
