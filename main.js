@@ -2635,6 +2635,23 @@ function* generateVolcano() {
   console.warn(`[VolcanoRepair] 처리 블록: ${processed}`);
   console.warn(`[VolcanoRepair] 접근 실패: ${skipped}`);
 
+  // 이전 강화방의 던전 중첩 흔적을 던전 재생성 전에 제거한다.
+  // 이어지는 던전 생성기가 이 영역을 다시 채우므로 던전 구조는 보존된다.
+  for (let x = 693; x <= 707; x++) {
+    for (let z = 693; z <= 707; z++) {
+      for (let y = 180; y <= 217; y++) {
+        try {
+          const block = dimension.getBlock({ x, y, z });
+          if (block) block.setType("minecraft:air");
+        } catch (error) {
+          skipped++;
+        }
+        processed++;
+        if (processed % 200 === 0) yield;
+      }
+    }
+  }
+
   // 화산 내부 던전은 강화방과 분리된 독립 장소로 먼저 생성한다.
   yield* generateVolcanoInteriorDungeon(dimension);
   yield* generateVolcanoShrineAndForge(dimension);
@@ -2653,7 +2670,7 @@ function* generateVolcano() {
 const BLACKSMITH_FORGE = {
   x: 700,
   z: 700,
-  floorY: 180,
+  floorY: 80,
   interiorWidth: 13,
   interiorHeight: 14
 };
@@ -2684,9 +2701,6 @@ const VOLCANO_ROOM_DOOR = {
   height: 4, open: false
 };
 
-const VOLCANO_DOOR_CONTROL_LODESTONE = {
-  x: 701, y: VOLCANO_FORGE_AREA.floorY + 1, z: 700
-};
 const VOLCANO_FORGE_ENTRY_LODESTONE = {
   x: 717, y: VOLCANO_FORGE_AREA.floorY + 1, z: 700
 };
@@ -2794,10 +2808,8 @@ function* generateVolcanoShrineAndForge(dimension) {
 
   console.warn("[VolcanoStructure] 지하 강화 구역 v2 재건 시작");
 
-  // 기존 강화방 위치와 구형 지하 통로를 비운다.
-  for(let x=693;x<=707;x++)for(let z=693;z<=707;z++)for(let y=180;y<=217;y++){
-    put(x,y,z,"minecraft:air"); if(count%200===0)yield;
-  }
+  // 기존 던전과 겹치던 강화방 흔적은 던전 생성 전에 정리했다.
+  // 여기서는 던전 내부를 지우지 않는다.
   // 구형 방과 통로를 제거하되 신전으로 이어지는 다리 블록은 보존한다.
   for(let x=698;x<=736;x++)for(let z=695;z<=705;z++)for(let y=202;y<=shrineY-1;y++){
     const bridgeY=x>=cx+18&&x<=cx+47?Math.floor(shrineY-((x-(cx+18))/29)*4):-999;
@@ -2845,8 +2857,6 @@ function* generateVolcanoShrineAndForge(dimension) {
   // 용암통로 바닥. 플레이어가 바닥에 내려서 측면 자동문으로 나간다.
   for(let x=shaftX-2;x<=shaftX+2;x++)for(let z=shaftZ-2;z<=shaftZ+2;z++)
     put(x,roomFloorY,z,"minecraft:polished_blackstone_bricks");
-  // 대장장이 Lv.25 이상이 접근 제어를 활성화하는 자석석.
-  put(VOLCANO_DOOR_CONTROL_LODESTONE.x,VOLCANO_DOOR_CONTROL_LODESTONE.y,VOLCANO_DOOR_CONTROL_LODESTONE.z,"minecraft:lodestone");
   // 수직 용암통로에서 용암통로방으로 나가는 측면 자동문.
   for(let z=VOLCANO_AUTO_DOOR.z-1;z<=VOLCANO_AUTO_DOOR.z+1;z++)
     for(let y=VOLCANO_AUTO_DOOR.y;y<VOLCANO_AUTO_DOOR.y+VOLCANO_AUTO_DOOR.height;y++)
@@ -2879,8 +2889,6 @@ function* generateVolcanoShrineAndForge(dimension) {
 // 화산 자동문 생성
 // ========================================
 
-const VOLCANO_HATCH_ACTIVATED_KEY = "rpg_volcano_hatch_activated_v1";
-try { VOLCANO_AUTO_DOOR.activated = world.getDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY) === true; } catch {}
 
 function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
   try {
@@ -2934,23 +2942,6 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   } else {
     player.sendMessage("§c문을 움직이지 못했습니다. 잠시 후 다시 시도하세요.");
   }
-});
-
-// 용암통로 바닥의 제어 자석석: 대장장이 Lv.25 이상이 처음 활성화하면 자동문이 작동한다.
-world.afterEvents.playerInteractWithBlock.subscribe((event) => {
-  const player = event.player;
-  const block = event.block;
-  if (!player || !block || block.typeId !== "minecraft:lodestone") return;
-  const p = block.location;
-  if (p.x !== VOLCANO_DOOR_CONTROL_LODESTONE.x || p.y !== VOLCANO_DOOR_CONTROL_LODESTONE.y || p.z !== VOLCANO_DOOR_CONTROL_LODESTONE.z) return;
-  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
-    player.sendMessage("§c대장장이 Lv.25 이상만 자동문을 활성화할 수 있습니다.");
-    return;
-  }
-  VOLCANO_AUTO_DOOR.activated = true;
-  try { world.setDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY, true); }
-  catch (error) { console.warn("[VolcanoDoor] 활성화 상태 저장 실패: " + error); }
-  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다. 자동문이 작동합니다.");
 });
 
 // 자석석방의 별도 입구 자석석: 대장장이 Lv.25 이상이면 강화방으로 즉시 이동한다.
@@ -3022,10 +3013,6 @@ function startVolcanoAutoDoorController(dimension) {
   const door = VOLCANO_AUTO_DOOR;
 
   system.runInterval(() => {
-    if (!door.activated) {
-      if (door.open) setVolcanoDoorState(dimension, false);
-      return;
-    }
     const playerNearHatch = world.getAllPlayers().some((player) => {
       if (player.dimension.id !== dimension.id) return false;
       const p = player.location;
