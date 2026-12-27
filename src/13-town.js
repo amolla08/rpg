@@ -436,7 +436,7 @@ function buildTownPlanter(dimension, x, z) {
 }
 
 function applyTownMedievalStyleUpgrade(dimension) {
-  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 4) return;
+  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 5) return;
   // 기존 건물의 위치와 기능은 유지하고, 정면 창문·벽등·목재 장식만 덧붙인다.
   const fronts = [
     [0, -40, 0, 8], [0, 54, 0, 6],
@@ -619,8 +619,135 @@ function applyTownMedievalStyleUpgrade(dimension) {
     townSetBlock(dimension, cx + 1, TOWN_BASE_Y + height - 1, z2 + 1, trim);
   }
 
-  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 4);
-  console.warn("[Town] 분수 누수 방지 및 건축 실루엣 v4 업그레이드 완료");
+
+  // v5: 마을 전체를 중세 판타지 마을처럼 보이도록 재구성하는 외관 패스.
+  // 상점/NPC/건물의 기준 좌표와 기능 블록은 옮기지 않는다.
+  const detailedBuildings = [
+    [0,-48,19,17,8,"minecraft:dark_oak_planks","minecraft:spruce_planks"],
+    [0,48,15,13,6,"minecraft:dark_oak_planks","minecraft:dark_oak_planks"],
+    [38,-28,13,11,5,"minecraft:dark_oak_planks","minecraft:oak_planks"],
+    [58,-28,13,11,5,"minecraft:spruce_planks","minecraft:dark_oak_planks"],
+    [38,28,13,11,5,"minecraft:dark_oak_planks","minecraft:brick_block"],
+    [58,28,13,11,5,"minecraft:oak_planks","minecraft:spruce_planks"],
+    [-58,-35,21,17,7,"minecraft:deepslate_tiles","minecraft:deepslate_tiles"],
+    [64,52,13,11,5,"minecraft:dark_oak_planks","minecraft:stone_bricks"],
+    [-68,75,13,11,5,"minecraft:oak_planks","minecraft:spruce_planks"]
+  ];
+  for (const [cx,cz,width,depth,height,frame,roof] of detailedBuildings) {
+    const x1=cx-Math.floor(width/2), x2=cx+Math.floor(width/2);
+    const z1=cz-Math.floor(depth/2), z2=cz+Math.floor(depth/2);
+    // 기존 평지붕 위에 층층이 좁아지는 높은 박공지붕 능선을 만든다.
+    townFill(dimension,x1-1,TOWN_BASE_Y+height+1,z1-1,x2+1,TOWN_BASE_Y+height+5,z2+1,"minecraft:air");
+    for(let tier=0;tier<5;tier++){
+      const left=x1-1+tier, right=x2+1-tier;
+      if(left>right) break;
+      const roofY=TOWN_BASE_Y+height+1+tier;
+      townFill(dimension,left,roofY,z1-1,right,roofY,z2+1,roof);
+      townSetBlock(dimension,left,roofY,z1-1,frame);
+      townSetBlock(dimension,right,roofY,z1-1,frame);
+      townSetBlock(dimension,left,roofY,z2+1,frame);
+      townSetBlock(dimension,right,roofY,z2+1,frame);
+    }
+    // 정면 박공 테두리와 작은 다락 창문.
+    for(let dx=-2;dx<=2;dx++){
+      const y=TOWN_BASE_Y+height+1+Math.max(0,2-Math.abs(dx));
+      townSetBlock(dimension,cx+dx,y,z2+1,frame);
+    }
+    townSetBlock(dimension,cx,TOWN_BASE_Y+height+2,z2+1,"minecraft:glass_pane");
+    // 건물 모서리의 목재 기둥과 하부 석재 기단을 강조.
+    for(const [x,z] of [[x1,z1],[x1,z2],[x2,z1],[x2,z2]]){
+      townFill(dimension,x,TOWN_BASE_Y+1,z,x,TOWN_BASE_Y+height,z,frame);
+      townSetBlock(dimension,x,TOWN_BASE_Y+1,z,"minecraft:stone_bricks");
+    }
+    // 후면과 측면에도 창문을 내어 어느 방향에서 봐도 입면이 단조롭지 않게 한다.
+    const windowY=TOWN_BASE_Y+Math.max(3,Math.floor(height/2));
+    for(const x of [cx-2,cx+2]){
+      townSetBlock(dimension,x,windowY,z1,"minecraft:glass_pane");
+      townSetBlock(dimension,x,windowY,z2,"minecraft:glass_pane");
+    }
+    for(const z of [cz-2,cz+2]){
+      townSetBlock(dimension,x1,windowY,z,"minecraft:glass_pane");
+      townSetBlock(dimension,x2,windowY,z,"minecraft:glass_pane");
+    }
+    // 처마 아래 따뜻한 벽등.
+    townSetBlock(dimension,x1+1,TOWN_BASE_Y+height-1,z2+1,"minecraft:lantern");
+    townSetBlock(dimension,x2-1,TOWN_BASE_Y+height-1,z2+1,"minecraft:lantern");
+    // 지붕 뒤쪽 굴뚝과 연기 장식.
+    const chimneyX=x2-1, chimneyZ=z1+2;
+    townFill(dimension,chimneyX,TOWN_BASE_Y+height+2,chimneyZ,chimneyX+1,TOWN_BASE_Y+height+4,chimneyZ+1,"minecraft:bricks");
+    townSetBlock(dimension,chimneyX,TOWN_BASE_Y+height+5,chimneyZ,"minecraft:campfire");
+  }
+
+  // 상점마다 서로 다른 차양과 진열대를 만들어 시장 거리의 개성을 살린다.
+  const shopFronts=[
+    [38,-22,"minecraft:yellow_wool","minecraft:barrel"],
+    [58,-22,"minecraft:lime_wool","minecraft:hay_block"],
+    [38,34,"minecraft:red_wool","minecraft:smoker"],
+    [58,34,"minecraft:blue_wool","minecraft:chest"]
+  ];
+  for(const [cx,z,awning,display] of shopFronts){
+    for(let x=cx-3;x<=cx+3;x++){
+      townSetBlock(dimension,x,TOWN_BASE_Y+4,z,awning);
+      townSetBlock(dimension,x,TOWN_BASE_Y+3,z,"minecraft:oak_fence");
+    }
+    townSetBlock(dimension,cx-2,TOWN_BASE_Y+1,z+1,display);
+    townSetBlock(dimension,cx+2,TOWN_BASE_Y+1,z+1,"minecraft:barrel");
+    townSetBlock(dimension,cx,TOWN_BASE_Y+1,z+1,"minecraft:oak_slab");
+    townSetBlock(dimension,cx,TOWN_BASE_Y+2,z+1,"minecraft:lantern");
+  }
+
+  // 광장 바닥에 테두리·방향 무늬를 넣고, 분수로 이어지는 보행 동선을 강조한다.
+  for(let i=-15;i<=15;i++){
+    for(const edge of [-15,15]){
+      townSetBlock(dimension,i,TOWN_BASE_Y,edge,"minecraft:polished_andesite");
+      townSetBlock(dimension,edge,TOWN_BASE_Y,i,"minecraft:polished_andesite");
+    }
+  }
+  for(let k=-2;k<=2;k++){
+    townSetBlock(dimension,k,TOWN_BASE_Y,8,"minecraft:stone_bricks");
+    townSetBlock(dimension,k,TOWN_BASE_Y,-8,"minecraft:stone_bricks");
+    townSetBlock(dimension,8,TOWN_BASE_Y,k,"minecraft:stone_bricks");
+    townSetBlock(dimension,-8,TOWN_BASE_Y,k,"minecraft:stone_bricks");
+  }
+  // 분수 주변은 낮은 화단과 꽃, 좌석으로 둘러싸되 물통과 스폰 동선은 막지 않는다.
+  for(const [x,z] of [[-8,-5],[8,-5],[-8,5],[8,5]]){
+    townFill(dimension,x,TOWN_BASE_Y+1,z,x+2,TOWN_BASE_Y+1,z+2,"minecraft:moss_block");
+    townSetBlock(dimension,x,TOWN_BASE_Y+2,z,"minecraft:flowering_azalea_leaves");
+    townSetBlock(dimension,x+1,TOWN_BASE_Y+2,z+1,"minecraft:poppy");
+    townSetBlock(dimension,x+2,TOWN_BASE_Y+2,z+2,"minecraft:lantern");
+  }
+
+  // 길목의 생활 소품: 우물, 수레, 통, 건초 더미, 게시판.
+  // 기존 도로 중심선과 NPC의 생성 좌표는 비워 둔다.
+  const streetProps=[
+    [-18,-34,"minecraft:barrel"],[18,-34,"minecraft:composter"],
+    [-18,34,"minecraft:hay_block"],[18,34,"minecraft:barrel"],
+    [-42,-18,"minecraft:cartography_table"],[-42,18,"minecraft:loom"],
+    [74,-18,"minecraft:hay_block"],[74,18,"minecraft:barrel"],
+    [-74,-52,"minecraft:composter"],[-74,52,"minecraft:barrel"],
+    [24,-58,"minecraft:bookshelf"],[24,58,"minecraft:flower_pot"]
+  ];
+  for(const [x,z,id] of streetProps){
+    townSetBlock(dimension,x,TOWN_BASE_Y+1,z,id);
+    townSetBlock(dimension,x+1,TOWN_BASE_Y+1,z,"minecraft:oak_slab");
+    townSetBlock(dimension,x,TOWN_BASE_Y+2,z+1,"minecraft:lantern");
+  }
+
+  // 외곽 길목을 따라 나무와 울타리 화단을 늘려 빈 땅을 줄인다.
+  for(const [x,z] of [
+    [-82,-48],[-82,48],[82,-48],[82,48],
+    [-48,-82],[48,-82],[-48,82],[48,82],
+    [-28,-68],[28,-68],[-28,68],[28,68]
+  ]) buildTownDecorativeTree(dimension,x,z,6);
+  for(const [x,z] of [[-24,-20],[24,-20],[-24,20],[24,20],[-56,0],[56,0]]){
+    townSetBlock(dimension,x,TOWN_BASE_Y+1,z,"minecraft:stone_brick_wall");
+    townSetBlock(dimension,x+1,TOWN_BASE_Y+1,z,"minecraft:stone_brick_wall");
+    townSetBlock(dimension,x,TOWN_BASE_Y+2,z,"minecraft:oak_leaves");
+    townSetBlock(dimension,x+1,TOWN_BASE_Y+2,z,"minecraft:flowering_azalea_leaves");
+  }
+
+  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 5);
+  console.warn("[Town] 마을 건축·시장·광장 디테일 v5 업그레이드 완료");
 }
 
 function findTownSurfaceY(dimension) {
@@ -637,7 +764,7 @@ function startTownGeneration() {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
       const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
       if (typeof savedY === "number") TOWN_BASE_Y = savedY;
-      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 4) {
+      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 5) {
         const dimension = world.getDimension("overworld");
         system.runTimeout(() => {
           try { applyTownMedievalStyleUpgrade(dimension); }
