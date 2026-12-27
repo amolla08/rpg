@@ -441,18 +441,29 @@ function* buildTownGuildhallGen(d){
   }
   for(const x of [x1-1,x2+1])for(let z of [z1-1,z2+1])
     for(let y=9;y<=15;y++)townSetBlock(d,x,y,z,"minecraft:dark_oak_log");
-  yield* buildTownGableRoofGen(d,-12,z1,-2,z2,16,"minecraft:oxidized_cut_copper_stairs","minecraft:oxidized_cut_copper");
+  yield* buildTownGableRoofGen(d,-12,z1,12,z2,16,"minecraft:oxidized_cut_copper_stairs","minecraft:oxidized_cut_copper");
   // The roof's two gable faces are closed with ochre plaster and timber framing.
-  yield* buildTownGableEndGen(d,-7,z1,16,5,"minecraft:smooth_sandstone");
-  yield* buildTownGableEndGen(d,-7,z2,16,5,"minecraft:smooth_sandstone");
+  yield* buildTownGableEndGen(d,0,z1,16,12,"minecraft:smooth_sandstone");
+  yield* buildTownGableEndGen(d,0,z2,16,12,"minecraft:smooth_sandstone");
   // Clock turret and four-sided clock face.
   for(let y=29;y<=36;y++)for(let x=-2;x<=2;x++)for(let z=-47;z<=-43;z++){
     const edge=Math.abs(x)===2||z===-47||z===-43;
     townSetBlock(d,x,y,z,edge?"minecraft:oxidized_cut_copper":"minecraft:air");
   }
   for(const side of ["north","south","east","west"]){
-    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)
-      if(Math.sqrt(a*a+b*b)<=2)townSetBlock(d,side==="north"||side==="south"?a:(side==="west"?-3:3),34,side==="north"?-48:side==="south"?-42:-45,"minecraft:yellow_stained_glass");
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+      if(Math.sqrt(a*a+b*b)>2)continue;
+      let x,z;
+      if(side==="north"||side==="south"){x=a;z=side==="north"?-48:-42;}
+      else{x=side==="west"?-3:3;z=-45+a;}
+      const edge=Math.sqrt(a*a+b*b)>=1.6;
+      townSetBlock(d,x,34+b,z,edge?"minecraft:gold_block":"minecraft:light_blue_stained_glass");
+    }
+    let x,z;
+    if(side==="north"||side==="south"){x=0;z=side==="north"?-49:-41;}
+    else{x=side==="west"?-4:4;z=-45;}
+    townSetBlock(d,x,34,z,"minecraft:polished_blackstone_bricks");
+    townSetBlock(d,side==="north"||side==="south"?1:x,35,side==="north"||side==="south"?z:-44,"minecraft:gold_block");
   }
   for(let y=37;y<=40;y++)townSetBlock(d,0,y,-45,"minecraft:oxidized_cut_copper");
   townSetBlock(d,0,41,-45,"minecraft:gold_block");
@@ -555,7 +566,10 @@ function* buildTownBakeryGen(d){
   for(let y=21;y<=23;y++)townSetBlock(d,61,y,25,"minecraft:bricks");
   townSetBlock(d,61,24,25,"minecraft:campfire");
   for(const x of [45,61])townSetBlock(d,x,5,z1-2,"minecraft:lantern");
-  for(const x of [47,52,57])townSetBlock(d,x,15,z2+1,"minecraft:flower_pot");
+  for(const x of [47,52,57]){
+    townSetBlock(d,x,0,z1-2,"minecraft:dirt");
+    townSetBlock(d,x,1,z1-2,"minecraft:poppy");
+  }
 }
 function* buildTownBlacksmithGen(d){
   // Blacksmith Forge: open tuff-and-spruce forge bay, tiled lean-to, brick hearth and jettied smith's house.
@@ -595,6 +609,7 @@ function* buildTownBlacksmithGen(d){
       townSetBlock(d,x,y,z,(y===1||y===8)?"minecraft:chiseled_tuff_bricks":"minecraft:tuff_bricks");
   }
   for(let y=1;y<=5;y++)townSetBlock(d,53,y,z2-1,"minecraft:air");
+  for(let y=1;y<=5;y++)townSetBlock(d,60,y,52,"minecraft:air");
   yield* townFillGen(d,45,9,z1,61,9,z2,"minecraft:spruce_planks");
   for(let x=45;x<=61;x++)for(let z=z1;z<=z2;z++){
     const edge=x===45||x===61||z===z1||z===z2;
@@ -669,8 +684,11 @@ function* generateTownWorld(d,ids){
     yield* buildTownTavernGen(d);
     yield* buildTownBakeryGen(d);
     yield* buildTownBlacksmithGen(d);
+    // Existing mineral and seed merchants keep their market-stall positions.
+    yield* buildMarketStallGen(d,39,-31,"minecraft:blue_wool","minecraft:white_wool");
+    yield* buildMarketStallGen(d,64,-31,"minecraft:yellow_wool","minecraft:white_wool");
     // Buildings and farm plots are complete; pave roads last so their clearing volumes cannot erase them.
-    for(const a of [[0,18,0,88,5],[0,-18,0,-88,5],[20,0,88,0,5],[-20,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
+    for(const a of [[0,20,0,88,5],[0,-20,0,-88,5],[23,0,88,0,5],[-23,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
       yield* buildTownRoadGen(d,...a);
     // Farm plot remains at its existing protected location.
     yield* townFillGen(d,-90,0,35,-45,0,85,"minecraft:dirt");
