@@ -2,7 +2,7 @@ let VOLCANO_REPAIR_COMPLETE = false;
 
 const VOLCANO_DUNGEON = {
   x: 700,
-  y: 105,
+  y: 40,
   z: 700,
   width: 111,
   height: 97,
