@@ -2817,6 +2817,20 @@ function* generateVolcanoShrineAndForge(dimension) {
     put(x,y,z,"minecraft:air"); if(count%200===0)yield;
   }
 
+  // Re-seal the crater lake after bridge construction and old-corridor cleanup.
+  // Recreate source lava on both sides to remove dry seams left by the late bridge placement.
+  const craterLakeY = VOLCANO.baseY + VOLCANO.height - 8;
+  let lakeBlocks = 0;
+  for (let dx = -36; dx <= 36; dx++) {
+    for (let dz = -36; dz <= 36; dz++) {
+      if (dx * dx + dz * dz > 36 * 36) continue;
+      const x = cx + dx, z = cz + dz;
+      const onBridge = x >= cx + 18 && x <= cx + 47 && Math.abs(z - cz) <= 1;
+      if (!onBridge) put(x, craterLakeY, z, "minecraft:lava");
+      if (++lakeBlocks % 200 === 0) yield;
+    }
+  }
+
   // A. 대장장이 전용 강화방: 두 방의 아래쪽에 둔 독립 공간.
   const forgeMinX=BLACKSMITH_FORGE.x-7,forgeMaxX=BLACKSMITH_FORGE.x+7;
   const forgeMinZ=BLACKSMITH_FORGE.z-7,forgeMaxZ=BLACKSMITH_FORGE.z+7;
@@ -2861,8 +2875,18 @@ function* generateVolcanoShrineAndForge(dimension) {
   for(let z=VOLCANO_AUTO_DOOR.z-1;z<=VOLCANO_AUTO_DOOR.z+1;z++)
     for(let y=VOLCANO_AUTO_DOOR.y;y<VOLCANO_AUTO_DOOR.y+VOLCANO_AUTO_DOOR.height;y++)
       put(VOLCANO_AUTO_DOOR.x,y,z,VOLCANO_AUTO_DOOR.closedBlock);
-  // 용암통로방 오른쪽 벽의 레버로 자석석방 문을 제어한다.
-  put(710,roomFloorY+1,700,"minecraft:lever");
+  // 바닥에 부착된 레버 방향을 명시해 뒤집혀 설치되지 않게 한다.
+  try {
+    dimension.getBlock({x:710,y:roomFloorY+1,z:700}).setPermutation(
+      BlockPermutation.resolve("minecraft:lever", {
+        lever_direction: "up_north_south",
+        open_bit: false
+      })
+    );
+  } catch (error) {
+    console.warn("[VolcanoStructure] 레버 방향 설정 실패: " + error);
+    put(710,roomFloorY+1,700,"minecraft:lever");
+  }
 
   // D. 자석석방: 용암통로방 오른쪽에 같은 높이로 연결한다.
   for(let x=magnetRoom.minX;x<=magnetRoom.maxX;x++)for(let z=magnetRoom.minZ;z<=magnetRoom.maxZ;z++){
@@ -4148,7 +4172,7 @@ function* buildTownRoadGen(d,x1,z1,x2,z2,width=5){
   let n=0;
   for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
     const y=townFindGroundY(d,x,z);
-    townSetBlock(d,x,y,z,"minecraft:dirt_path");
+    townSetBlock(d,x,y,z,"minecraft:grass_path");
     townSetBlock(d,x,y+1,z,"minecraft:air");townSetBlock(d,x,y+2,z,"minecraft:air");
     if(++n%80===0)yield;
   }
@@ -4464,6 +4488,75 @@ function* buildTownBlacksmithGen(d){
   townSetBlock(d,48,29,40,"minecraft:campfire");
   townSetBlock(d,50,2,53,"minecraft:anvil");
 }
+function* buildTownDepthDetailsGen(d){
+  // Add projecting bays, layered window surrounds and stepped buttresses to break up flat facades.
+  for(const [cx,cz] of [[-14,-11],[14,-11],[-14,11],[14,11]]){
+    const front=cz-5;
+    for(let x=cx-2;x<=cx+2;x++){
+      townSetBlock(d,x,6,front,"minecraft:dark_oak_slab");
+      townSetBlock(d,x,9,front,"minecraft:dark_oak_slab");
+    }
+    for(const x of [cx-2,cx+2])for(let y=7;y<=8;y++)
+      townSetBlock(d,x,y,front,"minecraft:dark_oak_log");
+    for(let x=cx-1;x<=cx+1;x++)for(let y=7;y<=8;y++)
+      townSetBlock(d,x,y,front,"minecraft:glass_pane");
+    for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
+      const bx=cx+sx*5,bz=cz+sz*5;
+      for(let y=1;y<=4;y++)townSetBlock(d,bx,y,bz,"minecraft:stone_bricks");
+      townSetBlock(d,bx,5,bz,"minecraft:stone_brick_stairs");
+    }
+  }
+
+  // Guildhall: projecting upper-floor bays and substantial corner buttresses.
+  for(const cx of [35,45,55]){
+    for(let x=cx-1;x<=cx+1;x++){
+      townSetBlock(d,x,9,-34,"minecraft:dark_oak_slab");
+      townSetBlock(d,x,14,-34,"minecraft:dark_oak_slab");
+    }
+    for(let y=10;y<=13;y++)townSetBlock(d,cx,y,-34,"minecraft:glass_pane");
+    for(const x of [cx-2,cx+2])for(let y=10;y<=13;y++)
+      townSetBlock(d,x,y,-34,"minecraft:dark_oak_trapdoor");
+  }
+  for(const x of [29,61])for(const z of [-48,-40]){
+    for(let y=1;y<=7;y++)townSetBlock(d,x,y,z,"minecraft:polished_andesite");
+    townSetBlock(d,x,8,z,"minecraft:stone_brick_stairs");
+  }
+
+  // Tavern: deep entrance porch, framed shutters and projecting window sills.
+  for(const x of [-77,-72,-62,-57]){
+    townSetBlock(d,x,10,-30,"minecraft:dark_oak_slab");
+    townSetBlock(d,x,15,-30,"minecraft:dark_oak_slab");
+    for(const y of [11,12,13,14])townSetBlock(d,x,y,-30,"minecraft:dark_oak_trapdoor");
+  }
+  for(const x of [-72,-62])for(let y=1;y<=7;y++)
+    townSetBlock(d,x,y,-28,"minecraft:dark_oak_log");
+  for(let x=-73;x<=-61;x++)for(let z=-30;z<=-27;z++)
+    townSetBlock(d,x,8,z,"minecraft:dark_oak_planks");
+
+  // Bakery: projecting stone window hood and stepped corner supports.
+  for(let x=45;x<=53;x++){
+    townSetBlock(d,x,8,1,"minecraft:stone_brick_stairs");
+    townSetBlock(d,x,2,2,"minecraft:polished_andesite");
+  }
+  for(const x of [42,64])for(const z of [7,16]){
+    for(let y=1;y<=6;y++)townSetBlock(d,x,y,z,"minecraft:stone_bricks");
+    townSetBlock(d,x,7,z,"minecraft:stone_brick_stairs");
+  }
+
+  // Blacksmith: layered window surrounds and projecting side buttresses.
+  for(const x of [48,53,58]){
+    townSetBlock(d,x,10,56,"minecraft:spruce_slab");
+    townSetBlock(d,x,14,56,"minecraft:spruce_slab");
+    for(const y of [11,12,13])townSetBlock(d,x-1,y,56,"minecraft:spruce_trapdoor");
+    for(const y of [11,12,13])townSetBlock(d,x+1,y,56,"minecraft:spruce_trapdoor");
+  }
+  for(const x of [44,62])for(const z of [42,50]){
+    for(let y=1;y<=7;y++)townSetBlock(d,x,y,z,"minecraft:tuff_bricks");
+    townSetBlock(d,x,8,z,"minecraft:chiseled_tuff_bricks");
+  }
+  yield;
+}
+
 function* buildTownFountainGen(d){
   // Large circular stone basin retained as the centrepiece of the new Market Square.
   yield* townFillGen(d,-13,1,-13,13,9,13,"minecraft:air");
@@ -4514,13 +4607,14 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 마을 건축물 v16 생성 시작");
+    console.warn("[Town] 입체 디테일 보강 마을 v17 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* buildTownMarketSquareGen(d);
     yield* buildTownGuildhallGen(d);
     yield* buildTownTavernGen(d);
     yield* buildTownBakeryGen(d);
     yield* buildTownBlacksmithGen(d);
+    yield* buildTownDepthDetailsGen(d);
     // Existing mineral and seed merchants keep their market-stall positions.
     yield* buildMarketStallGen(d,39,-31,"minecraft:blue_wool","minecraft:white_wool");
     yield* buildMarketStallGen(d,64,-31,"minecraft:yellow_wool","minecraft:white_wool");
@@ -4558,9 +4652,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,16);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,17);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 마을 건축물 v16 생성 완료");
+    console.warn("[Town] 입체 디테일 보강 마을 v17 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4587,7 +4681,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=16&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=17&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -4926,11 +5020,19 @@ system.runInterval(() => {
 }, 20);
 
 world.beforeEvents.playerPlaceBlock.subscribe((event) => {
-  if (!isTownFarmLocation(event.block.location)) return;
-  if (getJob(event.player) !== "farmer") {
+  const location = event.block.location;
+  if (!isTownProtectedLocation(location)) return;
+
+  // Keep the existing farmer-only crop plot usable; all other town placement is blocked.
+  if (isTownFarmLocation(location)) {
+    if (getJob(event.player) === "farmer") return;
     event.cancel = true;
-    notify(event.player, "§c[농부 전용 구역] 이 농장은 농부만 이용할 수 있습니다.");
+    system.run(() => notify(event.player, "§c[농부 전용 구역] 이 농장은 농부만 이용할 수 있습니다."));
+    return;
   }
+
+  event.cancel = true;
+  system.run(() => notify(event.player, "§c[마을 보호 구역] 마을 안에서는 블록을 설치할 수 없습니다."));
 });
 
 world.afterEvents.playerSpawn.subscribe((event) => {
