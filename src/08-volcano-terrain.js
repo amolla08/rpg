@@ -4,7 +4,7 @@
 const VOLCANO = {
   x: 700,
   z: 700,
-  baseY: 64,
+  baseY: -1,
   height: 180,
   baseRadius: 230,
   topRadius: 65,
@@ -346,7 +346,7 @@ function* generateVolcano() {
   // 이어지는 던전 생성기가 이 영역을 다시 채우므로 던전 구조는 보존된다.
   for (let x = 693; x <= 707; x++) {
     for (let z = 693; z <= 707; z++) {
-      for (let y = 180; y <= 217; y++) {
+      for (let y = 115; y <= 152; y++) {
         try {
           const block = dimension.getBlock({ x, y, z });
           if (block) block.setType("minecraft:air");
