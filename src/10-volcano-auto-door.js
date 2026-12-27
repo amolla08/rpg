@@ -56,7 +56,7 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
 });
 
 // 자석석을 활성화할 수 있는 플레이어는 대장장이 Lv.25 이상뿐이다.
- // 자석석을 작동시키면 강화방으로 즉시 이동한다.
+// 자석석을 작동시키면 강화방으로 즉시 이동한다.
 world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   const player = event.player;
   const block = event.block;
@@ -124,7 +124,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
 });
 
 // ========================================
-// 천장형 자동 해치 접근 감지
+// 자석석 활성화 후 측면 자동문 접근 감지
 // ========================================
 let volcanoDoorControllerStarted = false;
 
@@ -134,6 +134,10 @@ function startVolcanoAutoDoorController(dimension) {
   const door = VOLCANO_AUTO_DOOR;
 
   system.runInterval(() => {
+    if (!door.activated) {
+      if (door.open) setVolcanoDoorState(dimension, false);
+      return;
+    }
     const playerNearHatch = world.getAllPlayers().some((player) => {
       if (player.dimension.id !== dimension.id) return false;
       const p = player.location;
@@ -159,6 +163,6 @@ function setVolcanoDoorState(dimension, open) {
     }
   }
   if (!failed) door.open = open;
-  else console.warn("[VolcanoDoor] 천장 해치 변경 실패 " + failed + "블록");
+  else console.warn("[VolcanoDoor] 측면 자동문 변경 실패 " + failed + "블록");
   return failed === 0;
 }
