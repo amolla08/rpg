@@ -274,7 +274,6 @@ function* generateVolcanoShrineAndForge(dimension) {
         let type = outer ? "minecraft:polished_blackstone_bricks" : "minecraft:air";
         if (x === hatchX - 1 && Math.abs(z - hatchZ) <= 1) type = "minecraft:lava";
         if (x === hatchX && Math.abs(z - hatchZ) <= 1) type = "minecraft:glass";
-        if (x === hatchX + 1 && z === hatchZ) type = "minecraft:scaffolding";
         if (x === hatchX + 1 && z === hatchZ - 1) type = "minecraft:chain";
         if (x === hatchX + 1 && z === hatchZ + 1) type = "minecraft:chain";
         put(x, y, z, type);
