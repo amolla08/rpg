@@ -2933,7 +2933,7 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
 });
 
 // 자석석을 활성화할 수 있는 플레이어는 대장장이 Lv.25 이상뿐이다.
-// 최초 활성화 후 천장 해치가 자동으로 작동한다.
+ // 자석석을 작동시키면 강화방으로 즉시 이동한다.
 world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   const player = event.player;
   const block = event.block;
