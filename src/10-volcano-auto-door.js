@@ -1,24 +1,42 @@
-// ========================================
-// 화산 자동문 생성 및 출입 제어
-// ========================================
-
 function generateVolcanoAutoDoor(dimension) {
   const door = VOLCANO_AUTO_DOOR;
-
-  // 문틀은 기존 위치와 방향을 유지한다.
-  for (let y = 0; y < door.height + 2; y++) {
-    for (const z of [696, 705]) {
-      dimension.getBlock({
-        x: door.x,
-        y: door.y + y,
-        z
-      })?.setType(door.closedBlock);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      dimension.getBlock({ x: door.x + dx, y: door.y, z: door.z + dz })
+        ?.setType(door.closedBlock);
     }
   }
-
   setVolcanoDoorState(dimension, false);
-  console.warn("[VolcanoDoor] 자동문 생성 완료");
+  setVolcanoRoomDoorState(dimension, false);
+  console.warn("[VolcanoDoor] 용암통로방 천장형 자동 해치 생성 완료");
 }
+
+function setVolcanoRoomDoorState(dimension, open) {
+  const door = VOLCANO_ROOM_DOOR;
+  for (let x = 727; x <= 728; x++) {
+    for (let z = door.z - 1; z <= door.z + 1; z++) {
+      for (let y = door.y; y < door.y + door.height; y++) {
+        dimension.getBlock({ x, y, z })
+          ?.setType(open ? "minecraft:air" : "minecraft:polished_blackstone_bricks");
+      }
+    }
+  }
+  door.open = open;
+}
+
+// 용암통로방 안의 레버로 오른쪽 자석석방 문을 여닫는다.
+world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+  const block = event.block;
+  const player = event.player;
+  if (!block || !player || block.typeId !== "minecraft:lever") return;
+  const p = block.location;
+  if (p.x !== 719 || p.y !== BLACKSMITH_FORGE.floorY + 1 || p.z !== 700) return;
+  const next = !VOLCANO_ROOM_DOOR.open;
+  setVolcanoRoomDoorState(player.dimension, next);
+  player.sendMessage(next
+    ? "§6[화산 신전] §a오른쪽 자석석방 문이 열렸습니다."
+    : "§6[화산 신전] §c오른쪽 문이 닫혔습니다.");
+});
 
 // ========================================
 // 자석석 활성화: 대장장이 Lv.25 이상만 가능
@@ -104,9 +122,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
 });
 
 // ========================================
-// 자동문 접근 감지
-// 문과 같은 높이(Y좌표 기준 1.5블록 이내)에서
-// 문 정면 1.5블록 안으로 접근하면 열고, 통과해 멀어지면 닫는다.
+// 천장형 자동 해치 접근 감지
 // ========================================
 
 let volcanoDoorControllerStarted = false;
@@ -114,81 +130,33 @@ let volcanoDoorControllerStarted = false;
 function startVolcanoAutoDoorController(dimension) {
   if (volcanoDoorControllerStarted) return;
   volcanoDoorControllerStarted = true;
-
   const door = VOLCANO_AUTO_DOOR;
 
   system.runInterval(() => {
-    if (!door.activated) {
-      if (door.open) setVolcanoDoorState(dimension, false);
-      return;
-    }
-
-    const playersNearDoor = world.getAllPlayers().some((player) => {
+    const nearHatch = world.getAllPlayers().some((player) => {
       if (player.dimension.id !== dimension.id) return false;
-
-      const pos = player.location;
-      const verticalDistance = Math.abs(pos.y - door.y);
-      const distanceToDoorPlane = Math.abs(pos.x - door.x);
-      const distanceAcrossDoor = Math.abs(pos.z - door.z);
-
-      // Y좌표 차이가 1.5블록 이내여야 하며,
-      // 문 정면과 좌우 폭에서도 1.5블록 안에 있어야 한다.
-      return verticalDistance <= 1.5 &&
-        distanceToDoorPlane <= 1.5 &&
-        distanceAcrossDoor <= 1.5;
+      const p = player.location;
+      return Math.abs(p.x - door.x) <= 2 &&
+        Math.abs(p.z - door.z) <= 2 &&
+        p.y >= door.y - 3 && p.y <= door.y + 4;
     });
-
-    if (playersNearDoor && !door.open) {
-      setVolcanoDoorState(dimension, true);
-    } else if (!playersNearDoor && door.open) {
-      // 플레이어가 문에서 벗어나 통과하면 즉시 닫는다.
-      setVolcanoDoorState(dimension, false);
-    }
+    if (nearHatch && !door.open) setVolcanoDoorState(dimension, true);
+    else if (!nearHatch && door.open) setVolcanoDoorState(dimension, false);
   }, 1);
 
-  console.warn("[VolcanoDoor] Y좌표 기준 1.5블록 접근/통과 감지 시작");
+  console.warn("[VolcanoDoor] 천장 해치 상하 접근 감지 시작");
 }
-
-// ========================================
-// 자동문 열기/닫기
-// ========================================
 
 function setVolcanoDoorState(dimension, open) {
   const door = VOLCANO_AUTO_DOOR;
-
-  for (let y = 0; y < door.height; y++) {
-    // 기존 문짝 위치를 비운다.
-    for (let z = 697; z <= 704; z++) {
-      dimension.getBlock({
-        x: door.x,
-        y: door.y + y,
-        z
-      })?.setType("minecraft:air");
-    }
-
-    if (open) {
-      // 문짝은 통로 바깥쪽으로 이동한다.
-      for (const z of [697, 698, 703, 704]) {
-        dimension.getBlock({
-          x: door.x,
-          y: door.y + y,
-          z
-        })?.setType(door.closedBlock);
-      }
-    } else {
-      // 닫히면 중앙 통로를 다시 막는다.
-      for (let z = 699; z <= 702; z++) {
-        dimension.getBlock({
-          x: door.x,
-          y: door.y + y,
-          z
-        })?.setType(door.closedBlock);
-      }
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      dimension.getBlock({ x: door.x + dx, y: door.y, z: door.z + dz })
+        ?.setType(open ? "minecraft:air" : door.closedBlock);
     }
   }
-
   door.open = open;
-  console.warn(open ? "[VolcanoDoor] 문 열림" : "[VolcanoDoor] 문 닫힘");
+  console.warn(open ? "[VolcanoDoor] 천장 해치 열림" : "[VolcanoDoor] 천장 해치 닫힘");
 }
 
 // ========================================
