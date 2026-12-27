@@ -4153,9 +4153,9 @@ function* buildTownRoadGen(d,x1,z1,x2,z2,width=5){
     if(++n%80===0)yield;
   }
 }
-function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under){
-  // Full, continuous steep slate roof: stepped courses rise from both eaves to the ridge.
-  const half=Math.floor((x2-x1)/2),ridge=Math.floor((x1+x2)/2);
+function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under,pitch=1){
+  // Complete roof slopes with optional two-block courses for wide, lower-pitched roofs.
+  const half=Math.floor((x2-x1)/(2*pitch)),ridge=Math.floor((x1+x2)/2);
   for(let layer=0;layer<=half;layer++){
     const y=roofY+layer,lx=x1+layer*pitch,rx=x2-layer*pitch;
     for(let z=z1;z<=z2;z++){
