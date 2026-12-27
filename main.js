@@ -4546,9 +4546,9 @@ function startTownGeneration() {
 
 function teleportToTown(player) {
   try {
-    player.teleport({ x: 0.5, y: TOWN_BASE_Y + 2, z: 0.5 }, {
+    player.teleport({ x: 0.5, y: TOWN_BASE_Y + 2, z: 12.5 }, {
       dimension: world.getDimension("overworld"),
-      facingLocation: { x: 0.5, y: TOWN_BASE_Y + 2, z: 8.5 }
+      facingLocation: { x: 0.5, y: TOWN_BASE_Y + 2, z: 0.5 }
     });
     player.sendMessage("§a[마을 귀환] §f중앙 마을 광장으로 이동했습니다.");
   } catch (error) {
