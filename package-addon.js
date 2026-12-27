@@ -123,6 +123,7 @@ verifyMcpack(behaviorPackPath, [
   "structures/rpg/corner_tavern.mcstructure",
   "structures/rpg/bakery.mcstructure",
   "structures/rpg/blacksmith_forge.mcstructure",
+  "structures/rpg/greenhouse.mcstructure",
   "loot_tables/blocks/no_drop.json"
 ]);
 verifyMcpack(resourcePackPath, ["manifest.json", "blocks.json", "textures/terrain_texture.json", "textures/item_texture.json"]);
