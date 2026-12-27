@@ -2883,6 +2883,10 @@ function* generateVolcanoShrineAndForge(dimension) {
     for(let y=roomFloorY+1;y<roomCeilingY;y++)put(x,y,z,edge?"minecraft:polished_basalt":"minecraft:air");
     if(count%200===0)yield;
   }
+  // 용암통로방은 은은한 청록빛으로 밝힌다. 영혼 횃불은 일반 조명보다 빛이 약하다.
+  for (const [x, z] of [[704,696],[711,696],[704,704],[711,704]])
+    put(x, roomFloorY + 1, z, "minecraft:soul_torch");
+
   // C. 신전 중앙 용암 우물과 같은 좌표로 수직 하강하는 용암통로.
   const shaftTop=shrineY-1;
   for(let x=shaftX-2;x<=shaftX+2;x++)for(let z=shaftZ-2;z<=shaftZ+2;z++){
@@ -2912,6 +2916,10 @@ function* generateVolcanoShrineAndForge(dimension) {
     console.warn("[VolcanoStructure] 레버 방향 설정 실패: " + error);
     put(710,roomFloorY+1,700,"minecraft:lever");
   }
+
+  // 자석석방도 같은 은은한 조명으로 밝힌다. 중앙 자석석과 출입 동선은 비워 둔다.
+  for (const [x, z] of [[714,697],[720,697],[714,703],[720,703]])
+    put(x, roomFloorY + 1, z, "minecraft:soul_torch");
 
   // D. 자석석방: 용암통로방 오른쪽에 같은 높이로 연결한다.
   for(let x=magnetRoom.minX;x<=magnetRoom.maxX;x++)for(let z=magnetRoom.minZ;z<=magnetRoom.maxZ;z++){
@@ -2994,25 +3002,38 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   }
 });
 
-// 자석석방의 별도 입구 자석석: 대장장이 Lv.25 이상이면 강화방으로 즉시 이동한다.
-world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+// 자석석방의 별도 입구 자석석: 우클릭을 확실히 감지하고 조건 안내 또는 강화방 이동을 처리한다.
+world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
   const player = event.player;
   const block = event.block;
   if (!player || !block || block.typeId !== "minecraft:lodestone") return;
+
   const p = block.location;
-  if (p.x !== VOLCANO_FORGE_ENTRY_LODESTONE.x || p.y !== VOLCANO_FORGE_ENTRY_LODESTONE.y || p.z !== VOLCANO_FORGE_ENTRY_LODESTONE.z) return;
-  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
-    player.sendMessage("§c대장장이 Lv.25 이상만 강화방으로 이동할 수 있습니다.");
-    return;
-  }
-  try {
-    player.teleport({ x: BLACKSMITH_FORGE.x + 6.5, y: BLACKSMITH_FORGE.floorY + 1, z: BLACKSMITH_FORGE.z + 6.5 },
-      { dimension: world.getDimension("overworld") });
-    player.sendMessage("§6[화산 신전] §f강화방으로 이동했습니다.");
-  } catch (error) {
-    player.sendMessage("§c강화방 이동에 실패했습니다.");
-    console.warn("[VolcanoDoor] 강화방 텔레포트 실패: " + error);
-  }
+  if (p.x !== VOLCANO_FORGE_ENTRY_LODESTONE.x ||
+      p.y !== VOLCANO_FORGE_ENTRY_LODESTONE.y ||
+      p.z !== VOLCANO_FORGE_ENTRY_LODESTONE.z) return;
+
+  // 바닐라 자석석 상호작용과 중복되지 않도록 취소하고 다음 틱에 RPG 동작을 처리한다.
+  event.cancel = true;
+  system.run(() => {
+    try {
+      const job = getJob(player);
+      const level = getJobLevel(player, "smith");
+      if (job !== "smith" || level < 25) {
+        player.onScreenDisplay.setActionBar("§c[화산 신전] 자격을 갖추지 못한 자, 돌아가라.");
+        return;
+      }
+
+      player.teleport(
+        { x: BLACKSMITH_FORGE.x + 6.5, y: BLACKSMITH_FORGE.floorY + 1, z: BLACKSMITH_FORGE.z + 6.5 },
+        { dimension: world.getDimension("overworld") }
+      );
+      player.sendMessage("§6[화산 신전] §f강화방으로 이동했습니다.");
+    } catch (error) {
+      try { player.sendMessage("§c[화산 신전] 자석석 작동 중 오류가 발생했습니다."); } catch {}
+      console.warn("[VolcanoDoor] 자석석 상호작용 처리 실패: " + error);
+    }
+  });
 });
 
 // ========================================
