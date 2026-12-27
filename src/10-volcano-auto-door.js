@@ -55,30 +55,37 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   }
 });
 
-// 자석석을 활성화할 수 있는 플레이어는 대장장이 Lv.25 이상뿐이다.
-// 자석석을 작동시키면 강화방으로 즉시 이동한다.
+// 용암통로 바닥의 제어 자석석: 대장장이 Lv.25 이상이 처음 활성화하면 자동문이 작동한다.
 world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   const player = event.player;
   const block = event.block;
   if (!player || !block || block.typeId !== "minecraft:lodestone") return;
-  if (block.location.x !== 717 ||
-      block.location.y !== VOLCANO_FORGE_AREA.floorY + 1 ||
-      block.location.z !== 700) return;
-
+  const p = block.location;
+  if (p.x !== VOLCANO_DOOR_CONTROL_LODESTONE.x || p.y !== VOLCANO_DOOR_CONTROL_LODESTONE.y || p.z !== VOLCANO_DOOR_CONTROL_LODESTONE.z) return;
   if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
-    player.sendMessage("§c대장장이 Lv.25 이상만 자석석을 활성화할 수 있습니다.");
+    player.sendMessage("§c대장장이 Lv.25 이상만 자동문을 활성화할 수 있습니다.");
     return;
   }
-
   VOLCANO_AUTO_DOOR.activated = true;
-  try { world.setDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY, true); } catch (error) { console.warn("[VolcanoDoor] 활성화 상태 저장 실패: " + error); }
-  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다.");
+  try { world.setDynamicProperty(VOLCANO_HATCH_ACTIVATED_KEY, true); }
+  catch (error) { console.warn("[VolcanoDoor] 활성화 상태 저장 실패: " + error); }
+  player.sendMessage("§6[화산 신전] §a자석석이 활성화되었습니다. 자동문이 작동합니다.");
+});
+
+// 자석석방의 별도 입구 자석석: 대장장이 Lv.25 이상이면 강화방으로 즉시 이동한다.
+world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+  const player = event.player;
+  const block = event.block;
+  if (!player || !block || block.typeId !== "minecraft:lodestone") return;
+  const p = block.location;
+  if (p.x !== VOLCANO_FORGE_ENTRY_LODESTONE.x || p.y !== VOLCANO_FORGE_ENTRY_LODESTONE.y || p.z !== VOLCANO_FORGE_ENTRY_LODESTONE.z) return;
+  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
+    player.sendMessage("§c대장장이 Lv.25 이상만 강화방으로 이동할 수 있습니다.");
+    return;
+  }
   try {
-    player.teleport({
-      x: BLACKSMITH_FORGE.x + 6.5,
-      y: BLACKSMITH_FORGE.floorY + 1,
-      z: BLACKSMITH_FORGE.z + 6.5
-    }, { dimension: world.getDimension("overworld") });
+    player.teleport({ x: BLACKSMITH_FORGE.x + 6.5, y: BLACKSMITH_FORGE.floorY + 1, z: BLACKSMITH_FORGE.z + 6.5 },
+      { dimension: world.getDimension("overworld") });
     player.sendMessage("§6[화산 신전] §f강화방으로 이동했습니다.");
   } catch (error) {
     player.sendMessage("§c강화방 이동에 실패했습니다.");
