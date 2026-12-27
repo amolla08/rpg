@@ -2,7 +2,7 @@ const BLACKSMITH_FORGE = {
   x: 700,
   z: 700,
   floorY: 202,
-  interiorWidth: 15,
+  interiorWidth: 13,
   interiorHeight: 14
 };
 // ========================================
@@ -239,8 +239,8 @@ function* generateVolcanoShrineAndForge(dimension) {
         // 6. 15x15 지하 전용 강화방
         // ========================================
 
-        const min = -7;
-        const max = 7;
+        const min = -Math.floor(BLACKSMITH_FORGE.interiorWidth / 2);
+        const max = Math.floor(BLACKSMITH_FORGE.interiorWidth / 2);
 
         const floorY = BLACKSMITH_FORGE.floorY;
         const ceilingY = floorY + BLACKSMITH_FORGE.interiorHeight + 1;
@@ -329,7 +329,7 @@ for (const dx of [-6, 6]) {
 // 7. 강화방 동쪽 출입구
 // ========================================
 
-const forgeDoorX = cx + 8;
+const forgeDoorX = cx + Math.floor(BLACKSMITH_FORGE.interiorWidth / 2) + 1;
 
 for (let y = floorY + 1; y <= floorY + 4; y++) {
   for (let dz = -1; dz <= 1; dz++) {
