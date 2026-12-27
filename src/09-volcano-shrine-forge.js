@@ -14,7 +14,7 @@ const VOLCANO_FORGE_AREA = {
   lavaRoom: { minX: 703, maxX: 712, minZ: 695, maxZ: 705 },
   lodestoneRoom: { minX: 713, maxX: 721, minZ: 696, maxZ: 704 },
   doorRoom: { minX: 712, maxX: 713, minZ: 699, maxZ: 701 },
-  lavaCorridor: { minX: 698, maxX: 702, minZ: 698, maxZ: 702, minY: 218, maxY: 236 }
+  lavaCorridor: { minX: 698, maxX: 702, minZ: 698, maxZ: 702, minY: 203, maxY: 236 }
 };
 
 const VOLCANO_AUTO_DOOR = {
