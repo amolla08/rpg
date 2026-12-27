@@ -4301,7 +4301,11 @@ function* buildTownGuildhallGen(d){
       townSetBlock(d,x,35,cz+1,"minecraft:gold_block");
     }
   }
-  for(let y=37;y<=40;y++)townSetBlock(d,cx,y,cz,"minecraft:oxidized_cut_copper");
+  for(let y=37;y<=40;y++){
+    const r=40-y;
+    for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++)
+      townSetBlock(d,cx+dx,y,cz+dz,"minecraft:oxidized_cut_copper");
+  }
   townSetBlock(d,cx,41,cz,"minecraft:gold_block");
   townSetBlock(d,cx,42,cz,"minecraft:lightning_rod");
   for(const x of [x1+2,x2-2])for(const z of [z1+2,z2-2])
@@ -4351,8 +4355,7 @@ function* buildTownTavernGen(d){
   for(let y=23;y<=27;y++){
     const r=28-y;
     for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++)
-      if(Math.max(Math.abs(dx),Math.abs(dz))===r)
-        townSetBlock(d,-55+dx,y,-46+dz,"minecraft:deepslate_tiles");
+      townSetBlock(d,-55+dx,y,-46+dz,"minecraft:deepslate_tiles");
   }
   townSetBlock(d,-55,28,-46,"minecraft:lightning_rod");
   for(const [cx,cz] of [[-76,-33],[-59,-33]]){
