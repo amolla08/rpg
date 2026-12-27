@@ -2693,16 +2693,24 @@ const VOLCANO_FORGE_AREA = {
 // ========================================
 
 const VOLCANO_AUTO_DOOR = {
-  // 용암통로방과 자석석방 사이의 자동문
-  x: 728,
+  // 용암통로방 천장 겸 용암통로 바닥인 수평 자동 해치
+  x: 723,
   z: 700,
-  y: BLACKSMITH_FORGE.floorY + 1,
-  width: 4,
-  height: 4,
+  y: BLACKSMITH_FORGE.floorY + BLACKSMITH_FORGE.interiorHeight + 1,
+  width: 3,
+  height: 1,
   closedBlock: "minecraft:polished_blackstone_bricks",
   openBlock: "minecraft:air",
   open: false,
-  activated: false
+  activated: true
+};
+
+const VOLCANO_ROOM_DOOR = {
+  x: 727,
+  y: BLACKSMITH_FORGE.floorY + 1,
+  z: 700,
+  height: 4,
+  open: false
 };
 
 // 추후 특수 강화 기능에서 사용하는 위치 판정 함수
@@ -3026,29 +3034,26 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
   }
   
   // ========================================
-  // 9. 용암통로방 + 자석석방 수평 배치
-  // 용암통로방은 수직 용암통로 바로 아래이며, 첫 번째 자동문은 두지 않는다.
-  // 용암은 방 바닥의 깊이 1블록 우물에 담기고 주변은 보행 공간으로 유지한다.
-  // 두 번째 자동문만 용암통로방과 자석석방 사이에 설치한다.
+  // 9. 용암통로방 천장 해치 + 오른쪽 자석석방
   // ========================================
 
   const accessFloorY = BLACKSMITH_FORGE.floorY;
   const accessCeilingY = accessFloorY + BLACKSMITH_FORGE.interiorHeight + 1;
   const lavaRoom = VOLCANO_FORGE_AREA.lavaRoom;
   const magnet = VOLCANO_FORGE_AREA.lodestoneRoom;
-  const wellX = VOLCANO_AUTO_DOOR.x - 5;
+  const wellX = VOLCANO_AUTO_DOOR.x;
   const wellZ = VOLCANO_AUTO_DOOR.z;
 
-  // 이전에 잘못 배치했던 방/통로를 비운다. 강화방 좌표는 건드리지 않는다.
-  for (let x = 709; x <= 738; x++) {
-    for (let z = 694; z <= 706; z++) {
+  // 이전 통로 잔재를 정리하되 강화방과 기존 신전은 건드리지 않는다.
+  for (let x = 718; x <= 736; x++) {
+    for (let z = 695; z <= 705; z++) {
       for (let y = accessFloorY + 1; y <= accessCeilingY; y++) {
         put(x, y, z, "minecraft:air");
       }
     }
   }
 
-  // 용암통로방: 바닥과 천장, 외벽을 만든다.
+  // 용암통로방: 용암통로 바로 아래. 천장은 자동 해치가 들어갈 자리를 비운다.
   for (let x = lavaRoom.minX; x <= lavaRoom.maxX; x++) {
     for (let z = lavaRoom.minZ; z <= lavaRoom.maxZ; z++) {
       const boundary = x === lavaRoom.minX || x === lavaRoom.maxX ||
@@ -3062,42 +3067,32 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
     if (count % 200 === 0) yield;
   }
 
-  // 용암 우물: 3x3, 깊이 1블록. 가장자리와 주변 바닥은 걸을 수 있게 남긴다.
-  // 우물 바닥은 Y=201, 용암은 Y=202 한 칸에만 고이도록 한다.
+  // 3x3 수평 자동 해치: 닫히면 방의 천장/용암통로의 바닥, 열리면 수직 통로가 연결된다.
   for (let dx = -1; dx <= 1; dx++) {
     for (let dz = -1; dz <= 1; dz++) {
-      put(wellX + dx, accessFloorY - 1, wellZ + dz, "minecraft:polished_blackstone");
-      put(wellX + dx, accessFloorY, wellZ + dz, "minecraft:lava");
+      put(wellX + dx, accessCeilingY, wellZ + dz, VOLCANO_AUTO_DOOR.closedBlock);
     }
   }
 
-  // 우물 둘레의 발 디딜 공간은 일반 바닥으로 유지하고, 우물 테두리를 표시한다.
-  for (let dx = -2; dx <= 2; dx++) {
-    for (let dz = -2; dz <= 2; dz++) {
-      if (Math.abs(dx) === 2 || Math.abs(dz) === 2) {
-        put(wellX + dx, accessFloorY, wellZ + dz, "minecraft:chiseled_polished_blackstone");
-      }
-    }
-  }
-
-  // 수직 용암통로: 방 천장을 관통해 우물 중앙으로 내려온다.
-  // 측면은 기반암으로 막되 하단은 열어 우물에 용암이 떨어지게 한다.
-  const lavaShaftX = wellX;
-  const lavaShaftZ = wellZ;
-  const lavaShaftBottom = accessFloorY;
+  // 수직 용암통로는 해치 바로 위에서 끝난다. 중앙 통행 공간은 비워 두고
+  // 주변을 내화 암반으로 감싸 용암이 방으로 흘러내리지 않도록 한다.
   const lavaShaftTop = Math.min(shrineY - 5, 232);
-
-  for (let x = lavaShaftX - 2; x <= lavaShaftX + 2; x++) {
-    for (let z = lavaShaftZ - 2; z <= lavaShaftZ + 2; z++) {
-      const wall = Math.abs(x - lavaShaftX) === 2 || Math.abs(z - lavaShaftZ) === 2;
-      for (let y = lavaShaftBottom + 1; y <= lavaShaftTop; y++) {
-        put(x, y, z, wall ? "minecraft:bedrock" : "minecraft:lava");
+  for (let x = wellX - 2; x <= wellX + 2; x++) {
+    for (let z = wellZ - 2; z <= wellZ + 2; z++) {
+      const outerWall = Math.abs(x - wellX) === 2 || Math.abs(z - wellZ) === 2;
+      for (let y = accessCeilingY + 1; y <= lavaShaftTop; y++) {
+        const innerRim = Math.abs(x - wellX) === 1 || Math.abs(z - wellZ) === 1;
+        put(x, y, z, outerWall ? "minecraft:bedrock" :
+          innerRim ? "minecraft:basalt" : "minecraft:air");
         if (count % 200 === 0) yield;
       }
     }
   }
 
-  // 자석석방: 용암통로방과 같은 높이에서 오른쪽으로 수평 배치.
+  // 용암통로방 내부 레버. 레버를 누르면 오른쪽 벽의 두 번째 문이 열린다.
+  put(719, accessFloorY + 1, 700, "minecraft:lever");
+
+  // 자석석방은 용암통로방 오른쪽에 같은 높이로 배치한다.
   for (let x = magnet.minX; x <= magnet.maxX; x++) {
     for (let z = magnet.minZ; z <= magnet.maxZ; z++) {
       const boundary = x === magnet.minX || x === magnet.maxX ||
@@ -3105,30 +3100,22 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
       put(x, accessFloorY, z, "minecraft:polished_blackstone_bricks");
       put(x, accessCeilingY, z, "minecraft:polished_blackstone_bricks");
       for (let y = accessFloorY + 1; y < accessCeilingY; y++) {
-        const doorway = x === magnet.minX && z >= 699 && z <= 702 && y <= accessFloorY + 4;
-        put(x, y, z, doorway ? "minecraft:air" :
-          boundary ? "minecraft:polished_blackstone_bricks" : "minecraft:air");
+        put(x, y, z, boundary ? "minecraft:polished_blackstone_bricks" : "minecraft:air");
       }
     }
     if (count % 200 === 0) yield;
   }
 
-  // 두 방이 맞닿은 벽에 두 번째 자동문을 설치한다.
+  // 두 번째 문은 두 방 사이 오른쪽 벽에 설치한다. 초기 상태는 닫힘.
   for (let x = 727; x <= 728; x++) {
-    for (let z = 698; z <= 702; z++) {
-      put(x, accessFloorY, z, "minecraft:polished_blackstone_bricks");
-      put(x, accessCeilingY, z, "minecraft:polished_blackstone_bricks");
-      for (let y = accessFloorY + 1; y < accessCeilingY; y++) {
-        const passage = z >= 699 && z <= 702 && y <= accessFloorY + 4;
-        const sideWall = z === 698 || z === 702;
-        put(x, y, z, passage ? "minecraft:air" :
-          sideWall ? "minecraft:polished_blackstone_bricks" : "minecraft:air");
+    for (let z = 699; z <= 701; z++) {
+      for (let y = accessFloorY + 1; y <= accessFloorY + VOLCANO_ROOM_DOOR.height; y++) {
+        put(x, y, z, "minecraft:polished_blackstone_bricks");
       }
     }
   }
 
   // 이전 버전에서 자석석방 위에 남긴 굴뚝·연통 잔재를 제거한다.
-  // 방 천장 위는 화산 암반으로 완전히 메워 굴뚝이나 빈 수직 통로가 남지 않게 한다.
   for (let x = magnet.minX; x <= magnet.maxX; x++) {
     for (let z = magnet.minZ; z <= magnet.maxZ; z++) {
       for (let y = accessCeilingY + 1; y <= Math.min(shrineY - 1, 240); y++) {
@@ -3138,14 +3125,13 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
     }
   }
 
-  // 자석석은 방 안에 설치한다. Lv.25 이상 대장장이만 활성화할 수 있다.
+  // 자석석은 방 안에 설치한다. Lv.25 이상 대장장이만 작동 가능.
   put(732, accessFloorY + 1, 700, "minecraft:lodestone");
   for (const [dx, dy, dz] of [[1,0,0],[1,1,0],[1,2,0],[0,1,1],[0,2,1]]) {
     put(732 + dx, accessFloorY + 1 + dy, 700 + dz, "minecraft:air");
   }
 
-  console.warn("[BlacksmithForge] 용암통로방 옆에 밀착된 자석석방·자동문·밀폐 용암 통로 생성 완료");
-  // 자동문 생성 및 감지 시작
+  console.warn("[BlacksmithForge] 용암통로 아래 천장 해치·레버식 오른쪽 문·자석석방 생성 완료");
   generateVolcanoAutoDoor(dimension);
   startVolcanoAutoDoorController(dimension);
   console.warn("[VolcanoStructure] 공중 신전 및 전용 강화방 생성 완료");
@@ -3155,27 +3141,45 @@ for (let y = floorY + 1; y <= floorY + 4; y++) {
 // 화산 자동문 생성
 // ========================================
 
-// ========================================
-// 화산 자동문 생성 및 출입 제어
-// ========================================
-
 function generateVolcanoAutoDoor(dimension) {
   const door = VOLCANO_AUTO_DOOR;
-
-  // 문틀은 기존 위치와 방향을 유지한다.
-  for (let y = 0; y < door.height + 2; y++) {
-    for (const z of [696, 705]) {
-      dimension.getBlock({
-        x: door.x,
-        y: door.y + y,
-        z
-      })?.setType(door.closedBlock);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      dimension.getBlock({ x: door.x + dx, y: door.y, z: door.z + dz })
+        ?.setType(door.closedBlock);
     }
   }
-
   setVolcanoDoorState(dimension, false);
-  console.warn("[VolcanoDoor] 자동문 생성 완료");
+  setVolcanoRoomDoorState(dimension, false);
+  console.warn("[VolcanoDoor] 용암통로방 천장형 자동 해치 생성 완료");
 }
+
+function setVolcanoRoomDoorState(dimension, open) {
+  const door = VOLCANO_ROOM_DOOR;
+  for (let x = 727; x <= 728; x++) {
+    for (let z = door.z - 1; z <= door.z + 1; z++) {
+      for (let y = door.y; y < door.y + door.height; y++) {
+        dimension.getBlock({ x, y, z })
+          ?.setType(open ? "minecraft:air" : "minecraft:polished_blackstone_bricks");
+      }
+    }
+  }
+  door.open = open;
+}
+
+// 용암통로방 안의 레버로 오른쪽 자석석방 문을 여닫는다.
+world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+  const block = event.block;
+  const player = event.player;
+  if (!block || !player || block.typeId !== "minecraft:lever") return;
+  const p = block.location;
+  if (p.x !== 719 || p.y !== BLACKSMITH_FORGE.floorY + 1 || p.z !== 700) return;
+  const next = !VOLCANO_ROOM_DOOR.open;
+  setVolcanoRoomDoorState(player.dimension, next);
+  player.sendMessage(next
+    ? "§6[화산 신전] §a오른쪽 자석석방 문이 열렸습니다."
+    : "§6[화산 신전] §c오른쪽 문이 닫혔습니다.");
+});
 
 // ========================================
 // 자석석 활성화: 대장장이 Lv.25 이상만 가능
@@ -3261,9 +3265,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
 });
 
 // ========================================
-// 자동문 접근 감지
-// 문과 같은 높이(Y좌표 기준 1.5블록 이내)에서
-// 문 정면 1.5블록 안으로 접근하면 열고, 통과해 멀어지면 닫는다.
+// 천장형 자동 해치 접근 감지
 // ========================================
 
 let volcanoDoorControllerStarted = false;
@@ -3271,81 +3273,33 @@ let volcanoDoorControllerStarted = false;
 function startVolcanoAutoDoorController(dimension) {
   if (volcanoDoorControllerStarted) return;
   volcanoDoorControllerStarted = true;
-
   const door = VOLCANO_AUTO_DOOR;
 
   system.runInterval(() => {
-    if (!door.activated) {
-      if (door.open) setVolcanoDoorState(dimension, false);
-      return;
-    }
-
-    const playersNearDoor = world.getAllPlayers().some((player) => {
+    const nearHatch = world.getAllPlayers().some((player) => {
       if (player.dimension.id !== dimension.id) return false;
-
-      const pos = player.location;
-      const verticalDistance = Math.abs(pos.y - door.y);
-      const distanceToDoorPlane = Math.abs(pos.x - door.x);
-      const distanceAcrossDoor = Math.abs(pos.z - door.z);
-
-      // Y좌표 차이가 1.5블록 이내여야 하며,
-      // 문 정면과 좌우 폭에서도 1.5블록 안에 있어야 한다.
-      return verticalDistance <= 1.5 &&
-        distanceToDoorPlane <= 1.5 &&
-        distanceAcrossDoor <= 1.5;
+      const p = player.location;
+      return Math.abs(p.x - door.x) <= 2 &&
+        Math.abs(p.z - door.z) <= 2 &&
+        p.y >= door.y - 3 && p.y <= door.y + 4;
     });
-
-    if (playersNearDoor && !door.open) {
-      setVolcanoDoorState(dimension, true);
-    } else if (!playersNearDoor && door.open) {
-      // 플레이어가 문에서 벗어나 통과하면 즉시 닫는다.
-      setVolcanoDoorState(dimension, false);
-    }
+    if (nearHatch && !door.open) setVolcanoDoorState(dimension, true);
+    else if (!nearHatch && door.open) setVolcanoDoorState(dimension, false);
   }, 1);
 
-  console.warn("[VolcanoDoor] Y좌표 기준 1.5블록 접근/통과 감지 시작");
+  console.warn("[VolcanoDoor] 천장 해치 상하 접근 감지 시작");
 }
-
-// ========================================
-// 자동문 열기/닫기
-// ========================================
 
 function setVolcanoDoorState(dimension, open) {
   const door = VOLCANO_AUTO_DOOR;
-
-  for (let y = 0; y < door.height; y++) {
-    // 기존 문짝 위치를 비운다.
-    for (let z = 697; z <= 704; z++) {
-      dimension.getBlock({
-        x: door.x,
-        y: door.y + y,
-        z
-      })?.setType("minecraft:air");
-    }
-
-    if (open) {
-      // 문짝은 통로 바깥쪽으로 이동한다.
-      for (const z of [697, 698, 703, 704]) {
-        dimension.getBlock({
-          x: door.x,
-          y: door.y + y,
-          z
-        })?.setType(door.closedBlock);
-      }
-    } else {
-      // 닫히면 중앙 통로를 다시 막는다.
-      for (let z = 699; z <= 702; z++) {
-        dimension.getBlock({
-          x: door.x,
-          y: door.y + y,
-          z
-        })?.setType(door.closedBlock);
-      }
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      dimension.getBlock({ x: door.x + dx, y: door.y, z: door.z + dz })
+        ?.setType(open ? "minecraft:air" : door.closedBlock);
     }
   }
-
   door.open = open;
-  console.warn(open ? "[VolcanoDoor] 문 열림" : "[VolcanoDoor] 문 닫힘");
+  console.warn(open ? "[VolcanoDoor] 천장 해치 열림" : "[VolcanoDoor] 천장 해치 닫힘");
 }
 
 // ========================================
@@ -4621,7 +4575,7 @@ function buildTownPlanter(dimension, x, z) {
 }
 
 function applyTownMedievalStyleUpgrade(dimension) {
-  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 5) return;
+  if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 6) return;
   // 기존 건물의 위치와 기능은 유지하고, 정면 창문·벽등·목재 장식만 덧붙인다.
   const fronts = [
     [0, -40, 0, 8], [0, 54, 0, 6],
@@ -4931,8 +4885,93 @@ function applyTownMedievalStyleUpgrade(dimension) {
     townSetBlock(dimension,x+1,TOWN_BASE_Y+2,z,"minecraft:flowering_azalea_leaves");
   }
 
-  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 5);
-  console.warn("[Town] 마을 건축·시장·광장 디테일 v5 업그레이드 완료");
+  // v6: 건물의 평면적인 외관을 실제 돌출/후퇴 구조로 바꾼다.
+  // 기존 건물 좌표, 내부 기능 블록, NPC 위치와 도로는 유지한다.
+  const depthBuildings = [
+    [0,-48,19,17,8,"minecraft:dark_oak_log","minecraft:stone_bricks"],
+    [0,48,15,13,6,"minecraft:spruce_log","minecraft:stone_bricks"],
+    [38,-28,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
+    [58,-28,13,11,5,"minecraft:spruce_log","minecraft:stone_bricks"],
+    [38,28,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
+    [58,28,13,11,5,"minecraft:oak_log","minecraft:stone_bricks"],
+    [-58,-35,21,17,7,"minecraft:deepslate_bricks","minecraft:polished_deepslate"],
+    [64,52,13,11,5,"minecraft:dark_oak_log","minecraft:stone_bricks"],
+    [-68,75,13,11,5,"minecraft:oak_log","minecraft:stone_bricks"]
+  ];
+
+  for (const [cx,cz,width,depth,height,beam,base] of depthBuildings) {
+    const x1=cx-Math.floor(width/2), x2=cx+Math.floor(width/2);
+    const z1=cz-Math.floor(depth/2), z2=cz+Math.floor(depth/2);
+    const eaveY=TOWN_BASE_Y+height;
+
+    // 외벽보다 한 칸 돌출된 석재 기단.
+    townFill(dimension,x1-1,TOWN_BASE_Y,z1-1,x2+1,TOWN_BASE_Y,z2+1,base);
+    townFill(dimension,x1-1,TOWN_BASE_Y+1,z1-1,x2+1,TOWN_BASE_Y+1,z2+1,"minecraft:stone_bricks");
+
+    // 굵은 모서리·중앙 기둥과 벽 상하 띠로 입면을 입체화.
+    for (const x of [x1,x1+Math.floor(width/2),x2]) {
+      for (const z of [z1,z2]) {
+        townFill(dimension,x,TOWN_BASE_Y+1,z,x,eaveY,z,beam);
+      }
+    }
+    for (const z of [z1,z2]) {
+      for (let x=x1+1;x<x2;x++) {
+        townSetBlock(dimension,x,TOWN_BASE_Y+1,z,base);
+        townSetBlock(dimension,x,eaveY-1,z,beam);
+      }
+    }
+
+    // 정면 현관은 벽을 안쪽으로 파고 좌우 기둥과 돌출 처마를 둔다.
+    const porchZ=z2+1;
+    townFill(dimension,cx-2,TOWN_BASE_Y+1,z2,cx+2,TOWN_BASE_Y+3,z2,"minecraft:air");
+    for (const x of [cx-2,cx+2]) {
+      townFill(dimension,x,TOWN_BASE_Y+1,porchZ,x,TOWN_BASE_Y+4,porchZ,beam);
+    }
+    townFill(dimension,cx-3,TOWN_BASE_Y+4,porchZ,cx+3,TOWN_BASE_Y+4,porchZ+1,beam);
+    townFill(dimension,cx-3,TOWN_BASE_Y+5,porchZ,cx+3,TOWN_BASE_Y+5,porchZ+1,"minecraft:stone_brick_stairs");
+
+    // 창문 테두리와 창턱을 벽보다 앞으로 돌출시킨다.
+    const wy=TOWN_BASE_Y+Math.max(3,Math.floor(height/2));
+    for (const x of [cx-4,cx+4]) {
+      townSetBlock(dimension,x,wy-1,porchZ,"minecraft:stone_bricks");
+      townSetBlock(dimension,x,wy,porchZ,"minecraft:glass_pane");
+      townSetBlock(dimension,x,wy+1,porchZ,beam);
+      townSetBlock(dimension,x-1,wy,porchZ,beam);
+      townSetBlock(dimension,x+1,wy,porchZ,beam);
+    }
+
+    // 벽 위의 지붕만 다시 쌓아 처마-중간 경사-능선의 박공지붕 실루엣을 만든다.
+    townFill(dimension,x1-2,eaveY+1,z1-2,x2+2,eaveY+6,z2+2,"minecraft:air");
+    for (let tier=0;tier<4;tier++) {
+      const roofY=eaveY+1+tier;
+      const rx1=x1-2+tier, rx2=x2+2-tier;
+      townFill(dimension,rx1,roofY,z1-2,rx2,roofY,z2+2,"minecraft:spruce_planks");
+      townFill(dimension,rx1,roofY,z1-2,rx1,roofY,z2+2,beam);
+      townFill(dimension,rx2,roofY,z1-2,rx2,roofY,z2+2,beam);
+    }
+    townFill(dimension,cx-1,eaveY+5,z1-1,cx+1,eaveY+5,z2+1,beam);
+    townSetBlock(dimension,cx,eaveY+6,cz,"minecraft:lantern");
+  }
+
+  // 시계탑은 기존 좌표에 석재 하부·목재 상부·돌출된 네 면 시계판을 더한다.
+  townFill(dimension,9,TOWN_BASE_Y+1,-6,14,TOWN_BASE_Y+4,-1,"minecraft:stone_bricks");
+  townFill(dimension,10,TOWN_BASE_Y+5,-5,13,TOWN_BASE_Y+15,-2,"minecraft:spruce_planks");
+  for (const [x,z,dx,dz] of [
+    [11,-6,0,-1],[11,-1,0,1],[9,-3,-1,0],[14,-3,1,0]
+  ]) {
+    townSetBlock(dimension,x,TOWN_BASE_Y+10,z,"minecraft:gold_block");
+    townSetBlock(dimension,x+dx,TOWN_BASE_Y+10,z+dz,"minecraft:gold_block");
+  }
+  townFill(dimension,9,TOWN_BASE_Y+16,-6,14,TOWN_BASE_Y+16,-1,"minecraft:dark_oak_planks");
+  townFill(dimension,10,TOWN_BASE_Y+17,-5,13,TOWN_BASE_Y+17,-2,"minecraft:spruce_planks");
+  townFill(dimension,11,TOWN_BASE_Y+18,-4,12,TOWN_BASE_Y+18,-3,"minecraft:dark_oak_planks");
+  for (const [x,z] of [[9,-6],[14,-6],[9,-1],[14,-1]]) {
+    townSetBlock(dimension,x,TOWN_BASE_Y+5,z,"minecraft:stone_brick_wall");
+    townSetBlock(dimension,x,TOWN_BASE_Y+6,z,"minecraft:lantern");
+  }
+
+  world.setDynamicProperty(TOWN_STYLE_VERSION_KEY, 6);
+  console.warn("[Town] 마을 입체 건축·박공지붕·시계탑 v6 업그레이드 완료");
 }
 
 function findTownSurfaceY(dimension) {
@@ -4949,7 +4988,7 @@ function startTownGeneration() {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true) {
       const savedY = world.getDynamicProperty(TOWN_BASE_Y_KEY);
       if (typeof savedY === "number") TOWN_BASE_Y = savedY;
-      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 5) {
+      if (world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) !== 6) {
         const dimension = world.getDimension("overworld");
         system.runTimeout(() => {
           try { applyTownMedievalStyleUpgrade(dimension); }
