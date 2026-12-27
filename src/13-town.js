@@ -5,7 +5,7 @@
 
 const TOWN_CENTER = { x: 0, z: 0 };
 const TOWN_HALF_SIZE = 100;
-let TOWN_BASE_Y = 70;
+let TOWN_BASE_Y = 0;
 let TOWN_GENERATION_RUNNING = false;
 let TOWN_WAITING_FOR_VOLCANO = false;
 const TOWN_MONEY_KEY = "rpg_player_money_v1";
