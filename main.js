@@ -4196,25 +4196,6 @@ function* clearLegacyTownBuildingsGen(d){
   ];
   for(const b of boxes)yield* townFillGen(d,b[0],b[1],b[2],b[3],b[4],b[5],"minecraft:air");
 }
-function* buildTownGableRoofGen(d,x1,z1,x2,z2,roofY,stair,under){
-  // Solid, continuous gable roof: both slopes, end overhangs and a sealed ridge.
-  const half=Math.floor((x2-x1)/2),ridge=Math.floor((x1+x2)/2);
-  for(let layer=0;layer<=half;layer++){
-    const y=roofY+layer,lx=x1+layer,rx=x2-layer;
-    for(let z=z1-1;z<=z2+1;z++){
-      for(let x=lx;x<=rx;x++)townSetBlock(d,x,y,z,under);
-      if(rx>lx){
-        townSetStair(d,lx,y,z,stair,"east");
-        townSetStair(d,rx,y,z,stair,"west");
-      }
-    }
-    yield;
-  }
-  for(let z=z1-1;z<=z2+1;z++){
-    townSetBlock(d,ridge,roofY+half+1,z,under);
-    townSetBlock(d,ridge,roofY+half+2,z,under);
-  }
-}
 function* buildTownGableEndGen(d,centerX,z,baseY,halfWidth,material,pitch=1){
   for(let rise=0;rise<=Math.floor(halfWidth/pitch);rise++){
     const span=halfWidth-rise*pitch;
