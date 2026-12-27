@@ -71,8 +71,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
       const job = getJob(player);
       const level = getJobLevel(player, "smith");
       if (job !== "smith" || level < 25) {
-        player.sendMessage("§c[화산 신전] 대장장이 Lv.25 이상만 강화방으로 이동할 수 있습니다. (현재: " +
-          (job === "smith" ? "대장장이 Lv." + level : "대장장이 직업 아님") + ")");
+        player.sendMessage("§c[화산 신전] 자격을 갖추지 못한 자, 돌아가라.");
         return;
       }
 
