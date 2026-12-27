@@ -1,11 +1,27 @@
+function volcanoDoorSetBlock(dimension, x, y, z, typeId) {
+  try {
+    const block = dimension.getBlock({ x, y, z });
+    if (!block) {
+      console.warn(`[VolcanoDoor] 블록 접근 실패: ${x}, ${y}, ${z}`);
+      return false;
+    }
+    block.setType(typeId);
+    return true;
+  } catch (error) {
+    console.warn(`[VolcanoDoor] 블록 변경 실패(${x}, ${y}, ${z}): ${error}`);
+    return false;
+  }
+}
+
 function generateVolcanoAutoDoor(dimension) {
   const door = VOLCANO_AUTO_DOOR;
+  let failed = 0;
   for (let dx = -1; dx <= 1; dx++) {
     for (let dz = -1; dz <= 1; dz++) {
-      dimension.getBlock({ x: door.x + dx, y: door.y, z: door.z + dz })
-        ?.setType(door.closedBlock);
+      if (!volcanoDoorSetBlock(dimension, door.x + dx, door.y, door.z + dz, door.closedBlock)) failed++;
     }
   }
+  if (failed) console.warn(`[VolcanoDoor] 해치 설치 실패 ${failed}개`);
   setVolcanoDoorState(dimension, false);
   setVolcanoRoomDoorState(dimension, false);
   console.warn("[VolcanoDoor] 용암통로방 천장형 자동 해치 생성 완료");
@@ -16,8 +32,7 @@ function setVolcanoRoomDoorState(dimension, open) {
   for (let x = 727; x <= 728; x++) {
     for (let z = door.z - 1; z <= door.z + 1; z++) {
       for (let y = door.y; y < door.y + door.height; y++) {
-        dimension.getBlock({ x, y, z })
-          ?.setType(open ? "minecraft:air" : "minecraft:polished_blackstone_bricks");
+        volcanoDoorSetBlock(dimension, x, y, z, open ? "minecraft:air" : "minecraft:polished_blackstone_bricks");
       }
     }
   }
