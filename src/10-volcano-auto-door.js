@@ -53,25 +53,39 @@ world.afterEvents.playerInteractWithBlock.subscribe((event) => {
   }
 });
 
-// 자석석방의 별도 입구 자석석: 대장장이 Lv.25 이상이면 강화방으로 즉시 이동한다.
-world.afterEvents.playerInteractWithBlock.subscribe((event) => {
+// 자석석방의 별도 입구 자석석: 우클릭을 확실히 감지하고 조건 안내 또는 강화방 이동을 처리한다.
+world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
   const player = event.player;
   const block = event.block;
   if (!player || !block || block.typeId !== "minecraft:lodestone") return;
+
   const p = block.location;
-  if (p.x !== VOLCANO_FORGE_ENTRY_LODESTONE.x || p.y !== VOLCANO_FORGE_ENTRY_LODESTONE.y || p.z !== VOLCANO_FORGE_ENTRY_LODESTONE.z) return;
-  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 25) {
-    player.sendMessage("§c대장장이 Lv.25 이상만 강화방으로 이동할 수 있습니다.");
-    return;
-  }
-  try {
-    player.teleport({ x: BLACKSMITH_FORGE.x + 6.5, y: BLACKSMITH_FORGE.floorY + 1, z: BLACKSMITH_FORGE.z + 6.5 },
-      { dimension: world.getDimension("overworld") });
-    player.sendMessage("§6[화산 신전] §f강화방으로 이동했습니다.");
-  } catch (error) {
-    player.sendMessage("§c강화방 이동에 실패했습니다.");
-    console.warn("[VolcanoDoor] 강화방 텔레포트 실패: " + error);
-  }
+  if (p.x !== VOLCANO_FORGE_ENTRY_LODESTONE.x ||
+      p.y !== VOLCANO_FORGE_ENTRY_LODESTONE.y ||
+      p.z !== VOLCANO_FORGE_ENTRY_LODESTONE.z) return;
+
+  // 바닐라 자석석 상호작용과 중복되지 않도록 취소하고 다음 틱에 RPG 동작을 처리한다.
+  event.cancel = true;
+  system.run(() => {
+    try {
+      const job = getJob(player);
+      const level = getJobLevel(player, "smith");
+      if (job !== "smith" || level < 25) {
+        player.sendMessage("§c[화산 신전] 대장장이 Lv.25 이상만 강화방으로 이동할 수 있습니다. (현재: " +
+          (job === "smith" ? "대장장이 Lv." + level : "대장장이 직업 아님") + ")");
+        return;
+      }
+
+      player.teleport(
+        { x: BLACKSMITH_FORGE.x + 6.5, y: BLACKSMITH_FORGE.floorY + 1, z: BLACKSMITH_FORGE.z + 6.5 },
+        { dimension: world.getDimension("overworld") }
+      );
+      player.sendMessage("§6[화산 신전] §f강화방으로 이동했습니다.");
+    } catch (error) {
+      try { player.sendMessage("§c[화산 신전] 자석석 작동 중 오류가 발생했습니다."); } catch {}
+      console.warn("[VolcanoDoor] 자석석 상호작용 처리 실패: " + error);
+    }
+  });
 });
 
 // ========================================
