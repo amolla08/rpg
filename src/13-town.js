@@ -539,10 +539,11 @@ function* buildTownBakeryGen(d){
   yield* townFillGen(d,x1-1,8,z1-1,x2+1,8,z2+1,"minecraft:dark_oak_planks");
   for(let x=x1-1;x<=x2+1;x++)for(let z=z1-1;z<=z2+1;z++){
     const edge=x===x1-1||x===x2+1||z===z1-1||z===z2+1;
-    if(edge)for(let y=9;y<=14;y++)
+    if(edge)for(let y=9;y<=14;y++){
       const frame=y===9||y===14||x===x1-1||x===x2+1||
         ((z===z1-1||z===z2+1)&&(x-(x1-1))%4===0);
       townSetBlock(d,x,y,z,frame?"minecraft:spruce_log":"minecraft:calcite");
+    }
   }
   for(const x of [47,52,57,61])for(let y=10;y<=12;y++)
     townSetBlock(d,x,y,z1-1,"minecraft:glass_pane");
