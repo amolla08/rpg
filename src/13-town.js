@@ -757,17 +757,18 @@ function* buildTitheBarnGen(d){
     townSetBlock(d,x,12,z,"minecraft:dark_oak_log");
 }
 function* buildTownFountainGen(d){
-  // Low, open basin wall keeps the water visible from the square.
-  yield* townFillGen(d,-9,1,-9,9,8,9,"minecraft:air");
-  yield* townFillGen(d,-8,0,-8,8,0,8,"minecraft:polished_andesite");
-  for(let x=-7;x<=7;x++)for(let z=-7;z<=7;z++){
-    if(Math.max(Math.abs(x),Math.abs(z))===7){
+  // Enlarged circular fountain: a full round stone foundation, circular basin and central spout.
+  yield* townFillGen(d,-13,1,-13,13,9,13,"minecraft:air");
+  for(let x=-12;x<=12;x++)for(let z=-12;z<=12;z++){
+    const distance=Math.sqrt(x*x+z*z);
+    if(distance<=12.5)townSetBlock(d,x,0,z,"minecraft:polished_andesite");
+    if(distance>=10.5&&distance<=11.5){
       townSetBlock(d,x,1,z,"minecraft:stone_bricks");
       townSetBlock(d,x,2,z,"minecraft:stone_bricks");
     }
-    if(Math.max(Math.abs(x),Math.abs(z))===6)townSetBlock(d,x,1,z,"minecraft:water");
+    if(distance<=9.5)townSetBlock(d,x,1,z,"minecraft:water");
   }
-  // Visible central spout and four short cascades feed the shallow basin.
+  // Keep the existing raised central spout and four water cascades.
   yield* townFillGen(d,-1,2,-1,1,3,1,"minecraft:polished_andesite");
   townSetBlock(d,0,4,0,"minecraft:water");
   for(const side of ["north","south","east","west"]){
@@ -806,7 +807,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 건축물 기반 마을 v12 생성 시작");
+    console.warn("[Town] Olivares 건축물 기반 마을 v13 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* buildTownFountainGen(d);
     yield* buildBelfryGen(d);
@@ -848,9 +849,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",0,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,12);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,13);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 건축물 기반 마을 v12 생성 완료");
+    console.warn("[Town] Olivares 건축물 기반 마을 v13 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -877,7 +878,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=12&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=13&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
