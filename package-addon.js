@@ -106,6 +106,7 @@ behaviorPack.addFile("manifest.json", Buffer.from(JSON.stringify(behaviorManifes
 behaviorPack.addLocalFile(path.join(root, "main.js"), "scripts");
 addDirectory(behaviorPack, path.join(root, "blocks"), "blocks");
 addDirectory(behaviorPack, path.join(root, "items"), "items");
+addDirectory(behaviorPack, path.join(root, "structures", "rpg"), "structures/rpg");
 addDirectory(behaviorPack, path.join(root, "loot_tables"), "loot_tables");
 behaviorPack.writeZip(behaviorPackPath);
 
@@ -117,6 +118,11 @@ verifyMcpack(behaviorPackPath, [
   "items/abyss_crystal.json", "items/ancient_metal.json", "items/demon_metal.json",
   "items/flame_stone.json", "items/geothermal_crystal.json", "items/ash_crystal.json",
   "items/magic_crystal.json", "items/sunstone.json",
+  "structures/rpg/market_square.mcstructure",
+  "structures/rpg/guildhall.mcstructure",
+  "structures/rpg/corner_tavern.mcstructure",
+  "structures/rpg/bakery.mcstructure",
+  "structures/rpg/blacksmith_forge.mcstructure",
   "loot_tables/blocks/no_drop.json"
 ]);
 verifyMcpack(resourcePackPath, ["manifest.json", "blocks.json", "textures/terrain_texture.json", "textures/item_texture.json"]);
