@@ -239,6 +239,27 @@ function townSetBlock(d,x,y,z,id){
   try{const b=d.getBlock({x,y,z});if(!b)return false;b.setType(id);return true;}
   catch(e){console.warn("[TownBuild] "+x+","+y+","+z+" "+id+" "+e);return false;}
 }
+function spawnTownNpc(dimension, shopId, x, z, name) {
+  try {
+    const y = TOWN_BASE_Y + 1;
+    const existing = dimension.getEntities({ tags: ["town_npc_" + shopId] });
+    if (existing.length) {
+      existing[0].teleport({ x: x + 0.5, y, z: z + 0.5 });
+      for (let i = 1; i < existing.length; i++) {
+        try { existing[i].remove(); } catch {}
+      }
+      return;
+    }
+    const npc = dimension.spawnEntity("minecraft:villager_v2", { x: x + 0.5, y, z: z + 0.5 });
+    npc.nameTag = "§6[" + name + "]§r";
+    npc.addTag(TOWN_NPC_TAG);
+    npc.addTag("town_npc_" + shopId);
+    npc.addTag("rpg_town_protected");
+    npc.triggerEvent("minecraft:become_farmer");
+  } catch (error) {
+    console.warn("[Town] NPC 생성/이동 실패(" + shopId + "): " + error);
+  }
+}
 function townSetStair(d,x,y,z,id,facing,upsideDown=false){
   try{
     const dir=facing==="east"?0:facing==="west"?1:facing==="south"?2:3;
@@ -419,7 +440,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
       return;
     }
     checks++;
-    if (checks < 240) system.runTimeout(waitForTown, 20);
+    if (checks < 1200) system.runTimeout(waitForTown, 20);
     else player.sendMessage("§e[마을] 생성이 아직 진행 중입니다. 잠시 후 /scriptevent town:return 로 이동하세요.");
   };
   system.runTimeout(waitForTown, 20);
