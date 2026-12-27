@@ -4542,7 +4542,16 @@ function* buildBelfryGen(d){
       if(Math.max(Math.abs(dx),Math.abs(dz))===radius)
         townSetBlock(d,dx,y,-60+dz,y%2===0?"minecraft:oxidized_cut_copper":"minecraft:weathered_cut_copper");
     }
-    if(y===62||y===66)yield* townFillGen(d,-radius,y,-60-radius,radius,y,-60+radius,"minecraft:oxidized_copper");
+    if(y===62||y===66){
+      for(let dx=-radius;dx<=radius;dx++){
+        townSetBlock(d,dx,y,-60-radius,"minecraft:oxidized_copper");
+        townSetBlock(d,dx,y,-60+radius,"minecraft:oxidized_copper");
+      }
+      for(let dz=-radius+1;dz<radius;dz++){
+        townSetBlock(d,-radius,y,-60+dz,"minecraft:oxidized_copper");
+        townSetBlock(d,radius,y,-60+dz,"minecraft:oxidized_copper");
+      }
+    }
   }
   for(const x of [-2,2])for(const z of [-62,-58])for(let y=68;y<=71;y++)
     townSetBlock(d,x,y,z,"minecraft:oxidized_cut_copper");
