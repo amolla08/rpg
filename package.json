@@ -1,0 +1,13 @@
+{
+  "name": "job-survival-rpg",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minecraft Bedrock job survival RPG behavior pack source",
+  "scripts": {
+    "build": "node build.js",
+    "build:addon": "node package-addon.js"
+  },
+  "devDependencies": {
+    "adm-zip": "^0.5.16"
+  }
+}
