@@ -623,28 +623,58 @@ function* buildTownLampGen(d,x,z,roadDx,roadDz){
 }
 function* buildTownWallAndMoatGen(d) {
   const edge = 103;
+  const wallHalfDepth = 2;
+  const gateHalfWidth = 4;
   let count = 0;
-  const wallBlock = (x, z, axis) => {
-    if (Math.abs(axis) <= 3) return;
-    townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
-    for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + 6; y++) {
-      townSetBlock(d, x, y, z, y === TOWN_BASE_Y + 6 ? "minecraft:stone_brick_slab" : "minecraft:stone_bricks");
-    }
-    if (Math.abs(x) % 6 === 0 || Math.abs(z) % 6 === 0)
-      townSetBlock(d, x, TOWN_BASE_Y + 7, z, "minecraft:stone_brick_wall");
-  };
+
+  // Clear the previous one-block wall and its pointed crenellations in the new
+  // five-block wall footprint, then rebuild it as a continuous solid wall.
   for (let t = -edge; t <= edge; t++) {
-    wallBlock(-edge, t, t);
-    wallBlock(edge, t, t);
-    wallBlock(t, -edge, t);
-    wallBlock(t, edge, t);
-    if (++count % 100 === 0) yield;
+    for (let depth = -wallHalfDepth; depth <= wallHalfDepth; depth++) {
+      for (const [x, z] of [
+        [-edge + depth, t], [edge + depth, t],
+        [t, -edge + depth], [t, edge + depth]
+      ]) {
+        if (Math.abs(t) <= gateHalfWidth) {
+          for (let y = TOWN_BASE_Y - 1; y <= TOWN_BASE_Y + 8; y++) {
+            townSetBlock(d, x, y, z, "minecraft:air");
+          }
+          continue;
+        }
+        townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
+        for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + 8; y++) {
+          townSetBlock(d, x, y, z,
+            y === TOWN_BASE_Y + 8 ? "minecraft:stone_brick_slab" : "minecraft:stone_bricks");
+        }
+        if (++count % 120 === 0) yield;
+      }
+    }
   }
 
-  // The moat is a one-block-deep basin. The previous water layer at Y=0
-  // sat at the town's walking surface and caused the water to spill outward.
-  // Seal the basin floor and its inner/outer banks before placing the water.
-  // Remove water left behind by the previous overflowing moat before rebuilding its basin.
+  // Four matching stepped masonry arches sit directly over the existing bridge crossings.
+  // The clear passage is nine blocks wide; the two gate piers stand just outside it.
+  const archHeight = [5, 6, 7, 8, 7, 6, 5];
+  const gateWalls = [
+    { axis: "z", edge: -edge },
+    { axis: "z", edge: edge },
+    { axis: "x", edge: -edge },
+    { axis: "x", edge: edge }
+  ];
+  for (const gate of gateWalls) {
+    for (let depth = -wallHalfDepth; depth <= wallHalfDepth; depth++) {
+      for (let t = -5; t <= 5; t++) {
+        const x = gate.axis === "z" ? t : gate.edge + depth;
+        const z = gate.axis === "z" ? gate.edge + depth : t;
+        const height = Math.abs(t) === 5 ? 8 : archHeight[t + 3];
+        for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + height; y++) {
+          townSetBlock(d, x, y, z, "minecraft:stone_bricks");
+        }
+        if (++count % 120 === 0) yield;
+      }
+    }
+  }
+
+  // Keep the moat sealed below the walking surface and rebuild its four bridges.
   for (let t = -112; t <= 112; t++) {
     for (let r = 104; r <= 112; r++) {
       for (const [x,z] of [[r,t],[-r,t],[t,r],[t,-r]]) {
@@ -670,25 +700,24 @@ function* buildTownWallAndMoatGen(d) {
   for (let t = -110; t <= 110; t++) {
     for (let r = 106; r <= 110; r++) {
       for (const [x, z] of [[r,t],[-r,t],[t,r],[t,-r]]) {
-        const bridge = (Math.abs(x) <= 3 && Math.abs(z) >= 103) ||
-          (Math.abs(z) <= 3 && Math.abs(x) >= 103);
+        const bridge = (Math.abs(x) <= 5 && Math.abs(z) >= 103) ||
+          (Math.abs(z) <= 5 && Math.abs(x) >= 103);
         townSetBlock(d, x, TOWN_BASE_Y - 2, z, "minecraft:stone_bricks");
         townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:air");
         if (bridge) {
           townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
           townSetBlock(d, x, TOWN_BASE_Y + 1, z, "minecraft:air");
-          const railing = (Math.abs(z) === 3 && Math.abs(x) >= 106) ||
-            (Math.abs(x) === 3 && Math.abs(z) >= 106);
+          const railing = (Math.abs(z) === 5 && Math.abs(x) >= 106) ||
+            (Math.abs(x) === 5 && Math.abs(z) >= 106);
           if (railing) townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:stone_brick_wall");
         } else {
-          // Water exists only below the walking surface; never fill Y=0.
           townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:water");
         }
         if (++count % 160 === 0) yield;
       }
     }
   }
-  console.warn("[TownDefense] 해자 바닥·양쪽 경계와 한 층 낮춘 물 배치 완료");
+  console.warn("[TownDefense] 5블록 두께·9블록 높이 성벽과 9블록 통행폭 아치형 다리문 4곳 생성 완료");
 }
 
 function* buildTownTreeGen(d,x,z){
@@ -701,7 +730,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v38 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v39 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
@@ -743,9 +772,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,38);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,39);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v38 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v39 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -772,7 +801,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=38&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=39&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
