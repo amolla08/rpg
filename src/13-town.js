@@ -653,7 +653,6 @@ function* buildTownWallAndMoatGen(d) {
 
   // Four matching stepped masonry arches sit directly over the existing bridge crossings.
   // The clear passage is nine blocks wide; the two gate piers stand just outside it.
-  const archHeight = [5, 6, 7, 8, 7, 6, 5];
   const gateWalls = [
     { axis: "z", edge: -edge },
     { axis: "z", edge: edge },
@@ -665,7 +664,7 @@ function* buildTownWallAndMoatGen(d) {
       for (let t = -5; t <= 5; t++) {
         const x = gate.axis === "z" ? t : gate.edge + depth;
         const z = gate.axis === "z" ? gate.edge + depth : t;
-        const height = Math.abs(t) === 5 ? 8 : archHeight[t + 3];
+        const height = Math.abs(t) === 5 ? 8 : Math.min(8, 9 - Math.abs(t));
         for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + height; y++) {
           townSetBlock(d, x, y, z, "minecraft:stone_bricks");
         }
