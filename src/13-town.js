@@ -701,7 +701,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v37 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v38 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
@@ -743,9 +743,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,37);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,38);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v37 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v38 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -772,7 +772,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=37&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=38&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -1206,6 +1206,9 @@ system.runInterval(() => {
 }, 20);
 
 world.afterEvents.playerSpawn.subscribe((event) => {
+  // Check the town build version on every join so existing worlds receive town updates.
+  // Rejoining players keep their saved location; only first-time players use the town spawn flow.
+  startTownGeneration();
   if (event.initialSpawn) handleTownFirstSpawn(event.player, true);
 });
 
