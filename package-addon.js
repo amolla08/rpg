@@ -74,6 +74,9 @@ function buildResourcePack() {
   if (!rpManifest.header || !rpManifest.header.uuid || !Array.isArray(rpManifest.header.version)) {
     throw new Error("리소스팩 manifest.json의 header UUID/version이 올바르지 않습니다.");
   }
+  // Overlay the project-owned UI JSON files on top of the base resource pack.
+  const customUiDir = path.join(root, "resource_pack", "ui");
+  if (fs.existsSync(customUiDir)) resourcePack.addLocalFolder(customUiDir, "ui");
   return { resourcePack, rpManifest };
 }
 function verifyMcpack(filePath, requiredEntries) {
@@ -126,7 +129,7 @@ verifyMcpack(behaviorPackPath, [
   "structures/rpg/greenhouse.mcstructure",
   "loot_tables/blocks/no_drop.json"
 ]);
-verifyMcpack(resourcePackPath, ["manifest.json", "blocks.json", "textures/terrain_texture.json", "textures/item_texture.json"]);
+verifyMcpack(resourcePackPath, ["manifest.json", "blocks.json", "textures/terrain_texture.json", "textures/item_texture.json", "ui/_ui_defs.json", "ui/server_form.json"]);
 
 // A .mcaddon is a ZIP containing the two .mcpack archives.
 const addon = new AdmZip();

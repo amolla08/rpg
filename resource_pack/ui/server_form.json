@@ -1,0 +1,86 @@
+{
+  "namespace": "server_form",
+  "long_form_panel": {
+    "bindings": [
+      {
+        "binding_name": "#title_text"
+      }
+    ],
+    "modifications": [
+      {
+        "array_name": "controls",
+        "operation": "insert_front",
+        "value": [
+          {
+            "rpg_trade_panel_backdrop": {
+              "type": "image",
+              "texture": "textures/ui/Black",
+              "size": [
+                "100%",
+                "100%"
+              ],
+              "layer": 0,
+              "alpha": 0.52,
+              "bindings": [
+                {
+                  "binding_type": "view",
+                  "source_control_name": "long_form_panel",
+                  "source_property_name": "(not ((#title_text - '§0§0§0') = #title_text))",
+                  "target_property_name": "#visible"
+                }
+              ]
+            }
+          },
+          {
+            "rpg_trade_top_band": {
+              "type": "image",
+              "texture": "textures/ui/Black",
+              "size": [
+                "100%",
+                26
+              ],
+              "offset": [
+                0,
+                0
+              ],
+              "layer": 1,
+              "alpha": 0.72,
+              "bindings": [
+                {
+                  "binding_type": "view",
+                  "source_control_name": "long_form_panel",
+                  "source_property_name": "(not ((#title_text - '§0§0§0') = #title_text))",
+                  "target_property_name": "#visible"
+                }
+              ]
+            }
+          },
+          {
+            "rpg_trade_bottom_band": {
+              "type": "image",
+              "texture": "textures/ui/Black",
+              "size": [
+                "100%",
+                2
+              ],
+              "offset": [
+                0,
+                "100%-2px"
+              ],
+              "layer": 1,
+              "alpha": 0.8,
+              "bindings": [
+                {
+                  "binding_type": "view",
+                  "source_control_name": "long_form_panel",
+                  "source_property_name": "(not ((#title_text - '§0§0§0') = #title_text))",
+                  "target_property_name": "#visible"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

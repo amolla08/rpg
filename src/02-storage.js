@@ -159,7 +159,7 @@ function showPlayerTradeSession(player, sessionId) {
     "\n\n§f준비 상태: " + (session.readyA ? "§aA 준비 완료" : "§7A 대기") +
     " §f/ " + (session.readyB ? "§aB 준비 완료" : "§7B 대기") +
     (bothReady ? "\n§e양측 준비 완료! 최종 거래 확인을 진행하세요." : "\n§7제안이 바뀌면 준비 상태가 초기화됩니다.");
-  const form = new ActionFormData().title("§6§l1:1 아이템 거래").body(body);
+  const form = new ActionFormData().title("§0§0§0§6§l1:1 아이템 거래").body(body);
   form.button("§a아이템 제안 추가");
   if (ownOffers.length) form.button("§e내 제안에서 아이템 빼기");
   form.button(isTradeReady(session, player.id) ? "§c준비 취소" : "§b준비 완료");
