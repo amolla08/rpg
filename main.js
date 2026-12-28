@@ -2664,6 +2664,7 @@ function* generateVolcano() {
 
   // 화산/던전/신전 작업이 끝난 뒤 청크 로더를 반환하고 마을 전용 로더를 시작한다.
   removeVolcanoChunks();
+  world.setDynamicProperty("rpg_volcano_generated_v1", true);
   VOLCANO_REPAIR_COMPLETE = true;
   if (typeof startTownGeneration === "function") system.runTimeout(() => startTownGeneration(), 40);
 }
@@ -3627,6 +3628,13 @@ let volcanoRepairStarted = false;
 
 function startVolcanoRepair() {
   if (volcanoRepairStarted) return;
+  if (world.getDynamicProperty("rpg_volcano_generated_v1") === true) {
+    volcanoRepairStarted = true;
+    VOLCANO_REPAIR_COMPLETE = true;
+    console.warn("[VolcanoRepair] 저장된 생성 완료 상태 확인: 화산 재생성을 건너뜁니다.");
+    if (typeof startTownGeneration === "function") system.runTimeout(() => startTownGeneration(), 40);
+    return;
+  }
   volcanoRepairStarted = true;
   console.warn("[VolcanoRepair] 화산 생성 및 보수 준비 시작");
   removeVolcanoChunks();
@@ -3951,10 +3959,16 @@ const TOWN_BASE_Y_KEY = "rpg_town_base_y_v1";
 const TOWN_NPC_TAG = "rpg_town_merchant";
 const TOWN_MAP_KEY = "rpg_explorer_map_data_v1";
 const TOWN_PROTECTED_AREAS = [
-  { minX: -100, maxX: 99, minZ: -100, maxZ: 99 },
-  // 마을 외곽 도로와 건물의 완충 구역
-  { minX: -105, maxX: 104, minZ: -105, maxZ: 104 }
+  { minX: -111, maxX: 110, minZ: -111, maxZ: 110 }
 ];
+const TOWN_NPC_ANCHORS = {
+  mineral: { x: -12, z: -10, y: 1 },
+  seeds: { x: -3, z: -10, y: 1 },
+  food: { x: 51, z: 9, y: 2 },
+  general: { x: 54, z: 41, y: 2 },
+  inn: { x: -63, z: -34, y: 2 },
+  guild: { x: 45, z: -43, y: 8 }
+};
 
 const TOWN_SHOPS = {
   mineral: {
@@ -4162,7 +4176,7 @@ function isTownProtectedLocation(location) {
 }
 function isTownFarmLocation(location) {
   const x = Math.floor(location.x), z = Math.floor(location.z);
-  return x >= -90 && x <= -45 && z >= 35 && z <= 85;
+  return x >= -90 && x <= -45 && z >= 75 && z <= 86;
 }
 function isTownRepairBlock(block) {
   const p = block.location;
@@ -4174,9 +4188,24 @@ function townSetBlock(d,x,y,z,id){
   try{const b=d.getBlock({x,y,z});if(!b)return false;b.setType(id);return true;}
   catch(e){console.warn("[TownBuild] "+x+","+y+","+z+" "+id+" "+e);return false;}
 }
+function townSetDoor(d,x,y,z,typeId,direction){
+  try{
+    const lower=BlockPermutation.resolve(typeId,{"minecraft:cardinal_direction":direction,open_bit:false,door_hinge_bit:false,upper_block_bit:false});
+    const upper=BlockPermutation.resolve(typeId,{"minecraft:cardinal_direction":direction,open_bit:false,door_hinge_bit:false,upper_block_bit:true});
+    d.getBlock({x,y,z}).setPermutation(lower);
+    d.getBlock({x,y:y+1,z}).setPermutation(upper);
+    return true;
+  }catch(error){
+    console.warn("[TownBuild] 문 배치 실패 @ "+x+","+y+","+z+": "+error);
+    return false;
+  }
+}
 function spawnTownNpc(dimension, shopId, x, z, name) {
   try {
-    const y = TOWN_BASE_Y + 1;
+    const anchor = TOWN_NPC_ANCHORS[shopId] || { x, z };
+    x = anchor.x;
+    z = anchor.z;
+    const y = Number.isFinite(anchor.y) ? anchor.y : TOWN_BASE_Y + 1;
     const existing = dimension.getEntities({ tags: ["town_npc_" + shopId] });
     if (existing.length) {
       existing[0].teleport({ x: x + 0.5, y, z: z + 0.5 });
@@ -4228,11 +4257,11 @@ function* clearLegacyTownBuildingsGen(d){
   const boxes=[
     [-22,1,-78,22,78,-44],       // previous belfry
     [28,1,-54,77,42,-18],       // previous great hall
-    [-86,1,-53,-39,35,-19],     // previous manor
+    [-86,1,-60,-39,35,-19],     // previous manor and rotated tavern footprint
     [38,1,4,72,51,35],          // previous noble house
     [27,1,33,83,35,67],         // previous tithe barn
     [-23,1,-20,23,34,20],       // previous central fountain/square
-    [40,1,2,66,30,25],         // new bakery footprint and old residual blocks
+    [40,1,-3,66,30,25],        // bakery footprint including rotated placement
     [-8,1,42,8,32,54],
     [30,1,-35,46,24,-21],
     [50,1,-35,66,24,-21],
@@ -4241,31 +4270,61 @@ function* clearLegacyTownBuildingsGen(d){
     [-70,1,-45,-46,25,-25],
     [56,1,42,72,25,62],
     [-76,1,66,-60,25,84],
-    [6,1,-11,19,34,3]
+    [6,1,-11,19,34,3],
+    [35,0,-35,43,7,-27],
+    [60,0,-35,68,7,-27]
   ];
   for(const b of boxes)yield* townFillGen(d,b[0],b[1],b[2],b[3],b[4],b[5],"minecraft:air");
 }
 function* placeTownOlivaresStructuresGen(d){
-  // Replace only grass blocks on each imported structure's bottom layer with
-  // the town road material so the building bases meet the surrounding roads evenly.
+  // Original structure files are kept intact. Rotate only the three buildings
+  // whose actual entrance doors must face the nearest established town road.
   const structures=[
-    ["rpg:market_square",-20,TOWN_BASE_Y-1,-17,41,35],
-    ["rpg:guildhall",30,TOWN_BASE_Y-1,-51,31,17],
-    ["rpg:corner_tavern",-83,TOWN_BASE_Y-1,-50,33,22],
-    ["rpg:bakery",42,TOWN_BASE_Y-1,2,23,21],
-    ["rpg:blacksmith_forge",30,TOWN_BASE_Y-1,37,33,20]
+    {id:"rpg:market_square",x:-20,z:-17,width:41,depth:35},
+    {id:"rpg:guildhall",x:30,z:-51,width:31,depth:17},
+    {id:"rpg:corner_tavern",x:-78,z:-58,width:22,depth:33,rotation:"Rotate90"},
+    {id:"rpg:bakery",x:43,z:-2,width:21,depth:23,rotation:"Rotate90"},
+    {id:"rpg:blacksmith_forge",x:30,z:37,width:33,depth:20,rotation:"Rotate180"}
   ];
   const available=new Set(world.structureManager.getPackStructureIds());
-  for(const [id,x,y,z,width,depth] of structures){
-    if(!available.has(id))throw new Error("[TownBuild] 구조물을 행동팩에서 찾을 수 없습니다: "+id);
-    world.structureManager.place(id,d,{x,y,z});
-    for(let dx=0;dx<width;dx++)for(let dz=0;dz<depth;dz++){
-      const block=d.getBlock({x:x+dx,y,z:z+dz});
+  for(const s of structures){
+    if(!available.has(s.id))throw new Error("[TownBuild] 구조물을 행동팩에서 찾을 수 없습니다: "+s.id);
+    const origin={x:s.x,y:TOWN_BASE_Y-1,z:s.z};
+    if(s.rotation)world.structureManager.place(s.id,d,origin,{rotation:s.rotation});
+    else world.structureManager.place(s.id,d,origin);
+    for(let dx=0;dx<s.width;dx++)for(let dz=0;dz<s.depth;dz++){
+      const block=d.getBlock({x:s.x+dx,y:origin.y,z:s.z+dz});
       if(block&&block.typeId==="minecraft:grass_block")block.setType("minecraft:stone_bricks");
     }
-    console.warn("[TownBuild] 원본 구조물 배치 및 잔디 바닥 정리 완료: "+id+" @ "+x+","+y+","+z);
+    console.warn("[TownBuild] Olivares 원본 구조물 배치 완료: "+s.id+" @ "+s.x+","+origin.y+","+s.z+(s.rotation?" "+s.rotation:""));
     yield;
   }
+}
+function* buildTownInnInteriorGen(d) {
+  // Corner Tavern's imported model has an empty ground-floor interior.
+  // Its local coordinates are transformed with the same 90-degree rotation as the structure.
+  const place=(lx,y,lz,type)=>{
+    const x=-78+(21-lz),z=-58+lx;
+    townSetBlock(d,x,y,z,type);
+  };
+  for(const [x,z] of [[10,5],[16,5],[7,14]]){
+    place(x,TOWN_BASE_Y+2,z,"minecraft:spruce_fence");
+    place(x,TOWN_BASE_Y+3,z,"minecraft:spruce_slab");
+    for(const [dx,dz] of [[-1,0],[1,0],[0,1]])
+      place(x+dx,TOWN_BASE_Y+2,z+dz,"minecraft:dark_oak_stairs");
+  }
+  for(let z=5;z<=8;z++){
+    place(24,TOWN_BASE_Y+2,z,"minecraft:spruce_planks");
+    place(24,TOWN_BASE_Y+3,z,"minecraft:spruce_slab");
+  }
+  place(24,TOWN_BASE_Y+2,4,"minecraft:barrel");
+  place(24,TOWN_BASE_Y+2,9,"minecraft:barrel");
+  place(5,TOWN_BASE_Y+2,14,"minecraft:bookshelf");
+  place(6,TOWN_BASE_Y+2,15,"minecraft:chest");
+  for(const [x,z] of [[12,8],[20,8],[7,15]])
+    place(x,TOWN_BASE_Y+5,z,"minecraft:lantern");
+  console.warn("[TownInn] 여관 내부 바, 식탁, 의자, 수납장, 조명 배치 완료");
+  yield;
 }
 function* placeTownGreenhouseGen(d){
   const id="rpg:greenhouse";
@@ -4276,20 +4335,101 @@ function* placeTownGreenhouseGen(d){
   // The imported Olivares greenhouse is 41x32x30; place it centered in the old farm plot.
   // Rotate the original structure so the intended front faces the road and the annex remains behind the main building for farming.
   world.structureManager.place(id,d,{x:-88,y:TOWN_BASE_Y-1,z:44},{rotation:"Rotate180"});
-  console.warn("[TownBuild] Olivares 원본 온실 배치 완료: "+id+" @ -88,"+(TOWN_BASE_Y-1)+",44");
+  // The annex's outside door is retained. Add the missing internal door at
+  // original local coordinate (20,3,21), transformed by the 180-degree rotation.
+  const annexDoorPlaced=townSetDoor(d,-68,TOWN_BASE_Y+2,52,"minecraft:dark_oak_door","north");
+  if(!annexDoorPlaced)throw new Error("[TownBuild] 온실 별관-본관 내부문을 배치하지 못했습니다.");
+  console.warn("[TownBuild] Olivares 원본 온실 및 별관-본관 내부문 배치 완료: "+id+" @ -88,"+(TOWN_BASE_Y-1)+",44");
   yield;
 }
-function* buildMarketStallGen(d,cx,cz,colorA,colorB){
-  for(const dx of [-2,2])for(const dz of [-1,1]){
-    for(let y=1;y<=4;y++)townSetBlock(d,cx+dx,y,cz+dz,"minecraft:dark_oak_fence");
+function* clearTownWaterGen(d) {
+  // Keep the fixed Y=0 town site dry before placing the imported buildings.
+  // The outer moat is outside this scan and is created afterwards.
+  let count = 0;
+  for (let x = -100; x <= 100; x++) {
+    for (let z = -100; z <= 100; z++) {
+      for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + 12; y++) {
+        const block = d.getBlock({ x, y, z });
+        if (block && (block.typeId === "minecraft:water" || block.typeId === "minecraft:flowing_water")) {
+          block.setType("minecraft:air");
+        }
+        if (++count % 200 === 0) yield;
+      }
+    }
   }
-  // Counter stays on the front edge so a vendor can stand safely in the centre.
-  for(let dx=-2;dx<=2;dx++)townSetBlock(d,cx+dx,2,cz+1,"minecraft:spruce_planks");
-  for(let dx=-2;dx<=2;dx++)for(let dz=-1;dz<=1;dz++)
-    townSetBlock(d,cx+dx,5,cz+dz,(dx+2)%2===0?colorA:colorB);
-  for(const dx of [-2,2])townSetBlock(d,cx+dx,3,cz+1,"minecraft:barrel");
-  townSetBlock(d,cx,4,cz,"minecraft:lantern");
-  yield;
+  console.warn("[TownBuild] 마을 내부 Y=0~12의 기존 물 블록 제거 완료");
+}
+
+function* buildTownFarmPlotGen(d) {
+  let count = 0;
+  for (let x = -87; x <= -50; x++) {
+    for (let z = 77; z <= 84; z++) {
+      if (z === 79 || z === 82) {
+        townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:water");
+      } else {
+        townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:farmland");
+        const crop = z === 77 || z === 83 ? "minecraft:wheat" :
+          z === 78 || z === 84 ? "minecraft:carrots" :
+          z === 80 ? "minecraft:potatoes" : "minecraft:beetroots";
+        townSetBlock(d, x, TOWN_BASE_Y, z, crop);
+      }
+      if (++count % 120 === 0) yield;
+    }
+  }
+  console.warn("[TownFarm] 온실 뒤편 농부 전용 경작지 생성 완료");
+}
+
+function* buildTownJobAreasGen(d) {
+  let count = 0;
+  const y = TOWN_BASE_Y;
+  // Smithing yard directly east of the existing forge.
+  for (let x=66;x<=96;x++) for(let z=34;z<=68;z++) {
+    const edge=x===66||x===96||z===34||z===68;
+    const gate=(x===81&&(z===34||z===68))||(z===51&&(x===66||x===96));
+    if(edge&&!gate) townSetBlock(d,x,y,z,"minecraft:stone_brick_wall");
+    if(!edge) townSetBlock(d,x,y-1,z,"minecraft:coarse_dirt");
+    if(++count%160===0) yield;
+  }
+  for(const [x,z] of [[81,34],[81,68],[66,51],[96,51]]) {
+    townSetBlock(d,x,y,z,"minecraft:air"); townSetBlock(d,x,y+1,z,"minecraft:air");
+  }
+  for(let x=63;x<=70;x++) {
+    townSetBlock(d,x,y-1,51,"minecraft:stone_bricks");
+    townSetBlock(d,x,y,51,"minecraft:air"); townSetBlock(d,x,y+1,51,"minecraft:air");
+  }
+  for(const [x,z,id] of [
+    [70,40,"minecraft:smithing_table"],[74,40,"minecraft:anvil"],
+    [78,40,"minecraft:grindstone"],[82,40,"minecraft:blast_furnace"],
+    [86,40,"minecraft:blast_furnace"],[90,40,"minecraft:stonecutter"],
+    [70,62,"minecraft:barrel"],[74,62,"minecraft:barrel"],
+    [78,62,"minecraft:chest"],[86,62,"minecraft:anvil"]
+  ]) townSetBlock(d,x,y,z,id);
+  for(const [x,z] of [[70,44],[92,44],[70,58],[92,58]]) {
+    townSetBlock(d,x,y,z,"minecraft:lantern");
+    townSetBlock(d,x,y+1,z,"minecraft:iron_bars");
+  }
+  // Farmer service and storage yard behind the existing crop rows.
+  for(let x=-91;x<=-46;x++) for(let z=87;z<=99;z++) {
+    const edge=x===-91||x===-46||z===87||z===99;
+    const gate=(x===-69&&(z===87||z===99))||(z===93&&(x===-91||x===-46));
+    if(edge&&!gate) townSetBlock(d,x,y,z,"minecraft:oak_fence");
+    if(!edge) townSetBlock(d,x,y-1,z,"minecraft:dirt");
+    if(++count%160===0) yield;
+  }
+  for(const [x,z] of [[-69,87],[-69,99],[-91,93],[-46,93]]) {
+    townSetBlock(d,x,y,z,"minecraft:air"); townSetBlock(d,x,y+1,z,"minecraft:air");
+  }
+  for(const [x,z,id] of [
+    [-86,90,"minecraft:composter"],[-82,90,"minecraft:composter"],
+    [-78,90,"minecraft:barrel"],[-74,90,"minecraft:barrel"],
+    [-60,90,"minecraft:hay_block"],[-56,90,"minecraft:hay_block"],
+    [-86,96,"minecraft:barrel"],[-82,96,"minecraft:chest"],
+    [-56,96,"minecraft:water"],[-52,96,"minecraft:water"]
+  ]) townSetBlock(d,x,y,z,id);
+  for(const [x,z] of [[-87,92],[-50,92],[-87,97],[-50,97]]) {
+    townSetBlock(d,x,y,z,"minecraft:lantern"); townSetBlock(d,x,y+1,z,"minecraft:oak_fence");
+  }
+  console.warn("[TownJobAreas] 대장장이 전용 작업장과 농부 전용 작업·보관 구역 생성 완료");
 }
 
 function* buildTownBenchGen(d,x,z){
@@ -4325,6 +4465,51 @@ function* buildTownLampGen(d,x,z,roadDx,roadDz){
   townSetBlock(d,armX,3,armZ,"minecraft:lantern");
   yield;
 }
+function* buildTownWallAndMoatGen(d) {
+  const edge = 103;
+  let count = 0;
+  const wallBlock = (x, z, axis) => {
+    if (Math.abs(axis) <= 3) return;
+    townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
+    for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + 6; y++) {
+      townSetBlock(d, x, y, z, y === TOWN_BASE_Y + 6 ? "minecraft:stone_brick_slab" : "minecraft:stone_bricks");
+    }
+    if (Math.abs(x) % 6 === 0 || Math.abs(z) % 6 === 0)
+      townSetBlock(d, x, TOWN_BASE_Y + 7, z, "minecraft:stone_brick_wall");
+  };
+  for (let t = -edge; t <= edge; t++) {
+    wallBlock(-edge, t, t);
+    wallBlock(edge, t, t);
+    wallBlock(t, -edge, t);
+    wallBlock(t, edge, t);
+    if (++count % 100 === 0) yield;
+  }
+  for (let t = -110; t <= 110; t++) {
+    for (let r = 106; r <= 110; r++) {
+      for (const [x, z] of [[r,t],[-r,t],[t,r],[t,-r]]) {
+        const bridge = (Math.abs(x) <= 3 && Math.abs(z) >= 103) ||
+          (Math.abs(z) <= 3 && Math.abs(x) >= 103);
+        townSetBlock(d, x, TOWN_BASE_Y - 2, z, "minecraft:stone_bricks");
+        if (bridge) {
+          // A full-width stone-brick deck crosses the five-block-wide moat.
+          townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
+          townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:air");
+          townSetBlock(d, x, TOWN_BASE_Y + 1, z, "minecraft:air");
+          // Low stone-brick-wall railings run along both long edges.
+          const railing = (Math.abs(z) === 3 && Math.abs(x) >= 106) ||
+            (Math.abs(x) === 3 && Math.abs(z) >= 106);
+          if (railing) townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:stone_brick_wall");
+        } else {
+          townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:water");
+          townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:water");
+        }
+        if (++count % 160 === 0) yield;
+      }
+    }
+  }
+  console.warn("[TownDefense] 마을 성벽, 해자, 네 방향 돌다리 및 난간 생성 완료");
+}
+
 function* buildTownTreeGen(d,x,z){
   yield* townFillGen(d,x,0,z,x,5,z,"minecraft:spruce_log");
   for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let y=3;y<=7;y++)
@@ -4335,15 +4520,19 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v28 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v33 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
+    yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
+    yield* buildTownInnInteriorGen(d);
     yield* placeTownGreenhouseGen(d);
-    // Existing mineral and seed merchants keep their market-stall positions.
-    yield* buildMarketStallGen(d,39,-31,"minecraft:blue_wool","minecraft:white_wool");
-    yield* buildMarketStallGen(d,64,-31,"minecraft:yellow_wool","minecraft:white_wool");
+    yield* buildTownFarmPlotGen(d);
+    yield* buildTownWallAndMoatGen(d);
+    for (const oldRepairNpc of d.getEntities({ tags: ["town_npc_repair"] })) {
+      try { oldRepairNpc.remove(); } catch {}
+    }
     // Buildings and farm plots are complete; pave roads last so their clearing volumes cannot erase them.
-    for(const a of [[0,20,0,88,5],[0,-20,0,-88,5],[24,0,88,0,5],[-24,0,-88,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
+    for(const a of [[0,20,0,110,5],[0,-20,0,-110,5],[24,0,110,0,5],[-24,0,-110,0,5],[-88,-24,88,-24,3],[-88,24,88,24,3]])
       yield* buildTownRoadGen(d,...a);
     for(const p of [[-88,-48],[82,-48],[82,48],[-48,-82],[48,-82],[-48,82],[48,82]])
       yield* buildTownTreeGen(d,p[0],p[1]);
@@ -4361,18 +4550,18 @@ function* generateTownWorld(d,ids){
     for(const [x,z,id] of [[75,10,"minecraft:cornflower"],[79,10,"minecraft:poppy"],[83,10,"minecraft:azure_bluet"],[87,10,"minecraft:dandelion"],[75,16,"minecraft:oxeye_daisy"],[87,16,"minecraft:allium"]]){
       townSetBlock(d,x,0,z,"minecraft:dirt");townSetBlock(d,x,1,z,id);
     }
+    yield* buildTownJobAreasGen(d);
     spawnTownNpc(d,"mineral",39,-31,"광물상");
     spawnTownNpc(d,"seeds",64,-31,"농산물상");
     spawnTownNpc(d,"food",47,20,"음식상");
     spawnTownNpc(d,"general",62,20,"잡화상");
     spawnTownNpc(d,"inn",-61,-35,"여관 주인");
-    spawnTownNpc(d,"repair",64,52,"수리 담당");
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,28);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,33);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v28 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v33 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4399,7 +4588,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=28&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=33&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -4442,7 +4631,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
-        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 8) {
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 33) {
       try { teleportToTown(player); } catch {}
       return;
     }
@@ -4624,13 +4813,6 @@ function showInnMenu(player) {
   });
 }
 
-function showRepairNpc(player) {
-  if (getJob(player) !== "smith" || getJobLevel(player, "smith") < 20) {
-    player.sendMessage("§c수리점은 대장장이 Lv.20 '장비 수리 기술' 해금 후 이용할 수 있습니다.");
-    return;
-  }
-  player.sendMessage("§a장비 수리 기술이 해금되었습니다. 수리점 내 모루와 숫돌을 이용하세요.");
-}
 function showExplorerMapAccess(player) {
   const data = loadExplorerMapData();
   const creators = Object.keys(data).filter(id => id !== player.id && data[id]);
@@ -4723,7 +4905,6 @@ function openTownNpcMenu(player, target) {
   else if (tags.includes("town_npc_food")) showTownShopMenu(player, "food");
   else if (tags.includes("town_npc_general")) showTownShopMenu(player, "general");
   else if (tags.includes("town_npc_inn")) showInnMenu(player);
-  else if (tags.includes("town_npc_repair")) showRepairNpc(player);
   else if (tags.includes("town_npc_guild")) showGuildMenu(player);
 }
 world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
@@ -4770,6 +4951,24 @@ world.beforeEvents.playerPlaceBlock.subscribe((event) => {
   event.cancel = true;
   system.run(() => notify(event.player, "§c[마을 보호 구역] 마을 안에서는 블록을 설치할 수 없습니다."));
 });
+
+system.runInterval(() => {
+  try {
+    const dimension = world.getDimension("overworld");
+    for (const [shopId, anchor] of Object.entries(TOWN_NPC_ANCHORS)) {
+      const entities = dimension.getEntities({ tags: ["town_npc_" + shopId] });
+      for (let i = 0; i < entities.length; i++) {
+        const npc = entities[i];
+        if (i > 0) { try { npc.remove(); } catch {} continue; }
+        const target = { x: anchor.x + 0.5, y: Number.isFinite(anchor.y) ? anchor.y : TOWN_BASE_Y + 1, z: anchor.z + 0.5 };
+        const dx = npc.location.x - target.x, dy = npc.location.y - target.y, dz = npc.location.z - target.z;
+        if (dx * dx + dy * dy + dz * dz > 0.04) npc.teleport(target);
+      }
+    }
+  } catch (error) {
+    console.warn("[TownNPC] 고정 위치 유지 실패: " + error);
+  }
+}, 20);
 
 world.afterEvents.playerSpawn.subscribe((event) => {
   if (event.initialSpawn) handleTownFirstSpawn(event.player, true);
