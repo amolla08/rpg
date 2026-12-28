@@ -22,7 +22,7 @@ const TOWN_PROTECTED_AREAS = [
 const TOWN_NPC_ANCHORS = {
   mineral: { x: -12, z: -10, y: 1 },
   seeds: { x: -3, z: -10, y: 1 },
-  food: { x: 51, z: 9, y: 2 },
+  food: { x: -53, z: -51, y: 1 },
   general: { x: 54, z: 41, y: 2 },
   inn: { x: -63, z: -34, y: 2 },
   guild: { x: 45, z: -43, y: 8 }
@@ -279,7 +279,7 @@ function spawnTownNpc(dimension, shopId, x, z, name) {
     npc.addTag(TOWN_NPC_TAG);
     npc.addTag("town_npc_" + shopId);
     npc.addTag("rpg_town_protected");
-    npc.triggerEvent("minecraft:become_farmer");
+    // Do not assign villager work AI; the town anchor loop keeps this NPC fixed.
   } catch (error) { console.warn("[Town] NPC 생성/이동 실패(" + shopId + "): " + error); }
 }
 function* townFillGen(d,x1,y1,z1,x2,y2,z2,id){
@@ -344,7 +344,7 @@ function* placeTownOlivaresStructuresGen(d){
   const structures=[
     {id:"rpg:market_square",x:-20,z:-17,width:41,depth:35},
     {id:"rpg:guildhall",x:30,z:-51,width:31,depth:17},
-    {id:"rpg:corner_tavern",x:-78,z:-58,width:22,depth:33,rotation:"Rotate270"},
+    {id:"rpg:corner_tavern",x:-78,z:-58,width:33,depth:22},
     {id:"rpg:bakery",x:43,z:-2,width:21,depth:23,rotation:"Rotate90"},
     {id:"rpg:blacksmith_forge",x:30,z:37,width:33,depth:20,rotation:"Rotate180"}
   ];
@@ -368,7 +368,7 @@ function* sealTownBuildingWindowsGen(d) {
   const footprints=[
     {x:-20,z:-17,width:41,depth:35},
     {x:30,z:-51,width:31,depth:17},
-    {x:-78,z:-58,width:22,depth:33},
+    {x:-78,z:-58,width:33,depth:22},
     {x:43,z:-2,width:21,depth:23},
     {x:30,z:37,width:33,depth:20}
   ];
@@ -405,9 +405,9 @@ function* sealTownBuildingWindowsGen(d) {
   console.warn("[TownBuild] 건물 외벽 창문 통과 구멍 유리판으로 차단 완료");
 }
 function* buildTownInnInteriorGen(d) {
-  // Corner Tavern is rotated counter-clockwise (Rotate270); transform its local coordinates.
+  // Corner Tavern is rotated another 90 degrees clockwise to Rotate0.
   const place=(lx,y,lz,type)=>{
-    const x=-78+lz,z=-58+(32-lx);
+    const x=-78+lx,z=-58+lz;
     townSetBlock(d,x,y,z,type);
   };
   // Tables use fence supports and slabs only; remove the misplaced stair-shaped table pieces.
@@ -428,12 +428,12 @@ function* buildTownInnInteriorGen(d) {
   place(6,TOWN_BASE_Y+1,15,"minecraft:chest");
   for(const [x,z] of [[12,8],[20,8],[7,15]])
     place(x,TOWN_BASE_Y+4,z,"minecraft:lantern");
-  console.warn("[TownInn] 여관 반시계 회전 기준 내부 카운터·테이블 수정 완료");
+  console.warn("[TownInn] 시계 방향 추가 회전 기준 내부 카운터·테이블 수정 완료");
   yield;
 }
 function* buildTownInnStaircaseGen(d) {
   // One-block-wide internal stair run from the ground floor to the upper-floor landing.
-  const worldPos=(lx,lz)=>({x:-78+lz,z:-58+(32-lx)});
+  const worldPos=(lx,lz)=>({x:-78+lx,z:-58+lz});
   for(let step=0;step<7;step++){
     const pos=worldPos(3,2+step);
     const y=TOWN_BASE_Y+1+step;
@@ -576,6 +576,9 @@ function* buildTownJobAreasGen(d) {
   for(const [x,z] of [[-69,87],[-69,99],[-91,93],[-46,93]]) {
     townSetBlock(d,x,y,z,"minecraft:air"); townSetBlock(d,x,y+1,z,"minecraft:air");
   }
+  // Install the requested door at the existing main entrance without changing the yard footprint.
+  if(!townSetDoor(d,-69,y,87,"minecraft:oak_door","north"))
+    console.warn("[TownFarm] 농부 작업장 정문 설치 실패");
   for(const [x,z,id] of [
     [-86,90,"minecraft:composter"],[-82,90,"minecraft:composter"],
     [-70,90,"minecraft:cauldron"],[-78,90,"minecraft:barrel"],[-74,90,"minecraft:barrel"],
@@ -623,28 +626,57 @@ function* buildTownLampGen(d,x,z,roadDx,roadDz){
 }
 function* buildTownWallAndMoatGen(d) {
   const edge = 103;
+  const wallHalfDepth = 2;
+  const gateHalfWidth = 4;
   let count = 0;
-  const wallBlock = (x, z, axis) => {
-    if (Math.abs(axis) <= 3) return;
-    townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
-    for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + 6; y++) {
-      townSetBlock(d, x, y, z, y === TOWN_BASE_Y + 6 ? "minecraft:stone_brick_slab" : "minecraft:stone_bricks");
-    }
-    if (Math.abs(x) % 6 === 0 || Math.abs(z) % 6 === 0)
-      townSetBlock(d, x, TOWN_BASE_Y + 7, z, "minecraft:stone_brick_wall");
-  };
+
+  // Clear the previous one-block wall and its pointed crenellations in the new
+  // five-block wall footprint, then rebuild it as a continuous solid wall.
   for (let t = -edge; t <= edge; t++) {
-    wallBlock(-edge, t, t);
-    wallBlock(edge, t, t);
-    wallBlock(t, -edge, t);
-    wallBlock(t, edge, t);
-    if (++count % 100 === 0) yield;
+    for (let depth = -wallHalfDepth; depth <= wallHalfDepth; depth++) {
+      for (const [x, z] of [
+        [-edge + depth, t], [edge + depth, t],
+        [t, -edge + depth], [t, edge + depth]
+      ]) {
+        if (Math.abs(t) <= gateHalfWidth) {
+          for (let y = TOWN_BASE_Y - 1; y <= TOWN_BASE_Y + 8; y++) {
+            townSetBlock(d, x, y, z, "minecraft:air");
+          }
+          continue;
+        }
+        townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
+        for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + 8; y++) {
+          townSetBlock(d, x, y, z,
+            y === TOWN_BASE_Y + 8 ? "minecraft:stone_brick_slab" : "minecraft:stone_bricks");
+        }
+        if (++count % 120 === 0) yield;
+      }
+    }
   }
 
-  // The moat is a one-block-deep basin. The previous water layer at Y=0
-  // sat at the town's walking surface and caused the water to spill outward.
-  // Seal the basin floor and its inner/outer banks before placing the water.
-  // Remove water left behind by the previous overflowing moat before rebuilding its basin.
+  // Four matching stepped masonry arches sit directly over the existing bridge crossings.
+  // The clear passage is nine blocks wide; the two gate piers stand just outside it.
+  const gateWalls = [
+    { axis: "z", edge: -edge },
+    { axis: "z", edge: edge },
+    { axis: "x", edge: -edge },
+    { axis: "x", edge: edge }
+  ];
+  for (const gate of gateWalls) {
+    for (let depth = -wallHalfDepth; depth <= wallHalfDepth; depth++) {
+      for (let t = -5; t <= 5; t++) {
+        const x = gate.axis === "z" ? t : gate.edge + depth;
+        const z = gate.axis === "z" ? gate.edge + depth : t;
+        const height = Math.abs(t) === 5 ? 8 : Math.min(8, 9 - Math.abs(t));
+        for (let y = TOWN_BASE_Y; y <= TOWN_BASE_Y + height; y++) {
+          townSetBlock(d, x, y, z, "minecraft:stone_bricks");
+        }
+        if (++count % 120 === 0) yield;
+      }
+    }
+  }
+
+  // Keep the moat sealed below the walking surface and rebuild its four bridges.
   for (let t = -112; t <= 112; t++) {
     for (let r = 104; r <= 112; r++) {
       for (const [x,z] of [[r,t],[-r,t],[t,r],[t,-r]]) {
@@ -670,38 +702,47 @@ function* buildTownWallAndMoatGen(d) {
   for (let t = -110; t <= 110; t++) {
     for (let r = 106; r <= 110; r++) {
       for (const [x, z] of [[r,t],[-r,t],[t,r],[t,-r]]) {
-        const bridge = (Math.abs(x) <= 3 && Math.abs(z) >= 103) ||
-          (Math.abs(z) <= 3 && Math.abs(x) >= 103);
+        const bridge = (Math.abs(x) <= 5 && Math.abs(z) >= 103) ||
+          (Math.abs(z) <= 5 && Math.abs(x) >= 103);
         townSetBlock(d, x, TOWN_BASE_Y - 2, z, "minecraft:stone_bricks");
         townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:air");
         if (bridge) {
           townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
           townSetBlock(d, x, TOWN_BASE_Y + 1, z, "minecraft:air");
-          const railing = (Math.abs(z) === 3 && Math.abs(x) >= 106) ||
-            (Math.abs(x) === 3 && Math.abs(z) >= 106);
+          const railing = (Math.abs(z) === 5 && Math.abs(x) >= 106) ||
+            (Math.abs(x) === 5 && Math.abs(z) >= 106);
           if (railing) townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:stone_brick_wall");
         } else {
-          // Water exists only below the walking surface; never fill Y=0.
           townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:water");
         }
         if (++count % 160 === 0) yield;
       }
     }
   }
-  console.warn("[TownDefense] 해자 바닥·양쪽 경계와 한 층 낮춘 물 배치 완료");
+  console.warn("[TownDefense] 5블록 두께·9블록 높이 성벽과 9블록 통행폭 아치형 다리문 4곳 생성 완료");
 }
 
 function* buildTownTreeGen(d,x,z){
+  // Rebuild the complete trunk and persistent layered crown to prevent leaf decay.
   yield* townFillGen(d,x,0,z,x,5,z,"minecraft:spruce_log");
-  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let y=3;y<=7;y++)
-    if(Math.abs(dx)+Math.abs(dz)+Math.abs(y-5)<=5)townSetBlock(d,x+dx,y,z+dz,"minecraft:oak_leaves");
-  townSetBlock(d,x,8,z,"minecraft:oak_leaves");
+  let count=0;
+  for(let y=3;y<=7;y++){
+    const radius=y===3||y===7?1:2;
+    for(let dx=-radius;dx<=radius;dx++)for(let dz=-radius;dz<=radius;dz++){
+      if(Math.abs(dx)+Math.abs(dz)>radius*2-1)continue;
+      try{d.getBlock({x:x+dx,y,z:z+dz}).setPermutation(BlockPermutation.resolve("minecraft:oak_leaves",{"persistent_bit":true,"update_bit":false}));}
+      catch{townSetBlock(d,x+dx,y,z+dz,"minecraft:oak_leaves");}
+      if(++count%100===0)yield;
+    }
+  }
+  try{d.getBlock({x,y:8,z}).setPermutation(BlockPermutation.resolve("minecraft:oak_leaves",{"persistent_bit":true,"update_bit":false}));}
+  catch{townSetBlock(d,x,8,z,"minecraft:oak_leaves");}
   yield;
 }
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v38 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v40 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
@@ -731,8 +772,11 @@ function* generateTownWorld(d,ids){
     for(const x of [-80,-60,-36,36,72,80]){
       yield* buildTownLampGen(d,x,-4,0,1);yield* buildTownLampGen(d,x,4,0,-1);
     }
-    for(const [x,z,id] of [[75,10,"minecraft:cornflower"],[79,10,"minecraft:poppy"],[83,10,"minecraft:azure_bluet"],[87,10,"minecraft:dandelion"],[75,16,"minecraft:oxeye_daisy"],[87,16,"minecraft:allium"]]){
-      townSetBlock(d,x,0,z,"minecraft:dirt");townSetBlock(d,x,1,z,id);
+    // Remove the dirt-and-flower patch behind the former food merchant position.
+    for(let x=75;x<=87;x+=4)for(const z of [10,16]){
+      townSetBlock(d,x,TOWN_BASE_Y-1,z,"minecraft:grass_block");
+      townSetBlock(d,x,TOWN_BASE_Y,z,"minecraft:air");
+      townSetBlock(d,x,TOWN_BASE_Y+1,z,"minecraft:air");
     }
     yield* buildTownJobAreasGen(d);
     spawnTownNpc(d,"mineral",39,-31,"광물상");
@@ -743,9 +787,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,38);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,40);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v38 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v40 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -772,7 +816,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=38&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=40&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -877,8 +921,51 @@ system.runInterval(() => {
   }
 }, 20);
 
-function showTownBalance(player) {
-  player.sendMessage(`§6[보유 자금] §e${getTownMoney(player)}G`);
+const TOWN_TRANSFER_REQUESTS_KEY="rpg_town_transfer_requests_v1";
+function loadTownTransferRequests(){try{const raw=world.getDynamicProperty(TOWN_TRANSFER_REQUESTS_KEY);return typeof raw==="string"&&raw?JSON.parse(raw):[];}catch{return[];}}
+function saveTownTransferRequests(rows){try{world.setDynamicProperty(TOWN_TRANSFER_REQUESTS_KEY,JSON.stringify(rows));return true;}catch(e){console.warn("[TownTransfer] "+e);return false;}}
+function showTownBalance(player){player.sendMessage(`§6[보유 자금] §e${getTownMoney(player)}G`);}
+function showTownTransferMenu(player){
+  new ActionFormData().title("§6G 송금").body("내 보유 자금: §e"+getTownMoney(player)+"G\n받는 플레이어가 수락해야 송금이 완료됩니다.")
+  .button("§e플레이어에게 G 보내기").button("§a받은 송금 요청 확인").button("§6내 잔액 확인").button("§7닫기")
+  .show(player).then(r=>{if(r.canceled)return;if(r.selection===0)showTownTransferRecipientList(player);else if(r.selection===1)showTownPendingTransfers(player);else if(r.selection===2)showTownBalance(player);}).catch(()=>{});
+}
+function showTownTransferRecipientList(sender){
+  const targets=world.getAllPlayers().filter(p=>p.id!==sender.id);if(!targets.length){sender.sendMessage("§c송금할 플레이어가 없습니다.");return;}
+  const form=new ActionFormData().title("§6송금 대상 선택").body("G를 보낼 플레이어를 선택하세요.");for(const p of targets)form.button(p.name);form.button("§7취소");
+  form.show(sender).then(r=>{if(r.canceled||r.selection===targets.length)return;const target=targets[r.selection];
+    if(!target||!world.getAllPlayers().some(p=>p.id===target.id)){sender.sendMessage("§c대상 플레이어가 접속을 종료했습니다.");return;}
+    new ModalFormData().title("§6G 송금").textField("보낼 금액 (G)","예: 100").show(sender).then(result=>{
+      if(result.canceled)return;const raw=String(result.formValues?.[0]??"").trim();if(!/^\d+$/.test(raw)){sender.sendMessage("§c1 이상의 정수를 입력하세요.");return;}
+      const amount=Number(raw);if(!Number.isSafeInteger(amount)||amount<1||amount>1000000000){sender.sendMessage("§c금액이 올바르지 않습니다.");return;}
+      if(getTownMoney(sender)<amount){sender.sendMessage("§c보유 자금이 부족합니다.");return;}
+      const rows=loadTownTransferRequests().filter(q=>q.status==="pending");if(rows.filter(q=>q.toId===target.id).length>=10){sender.sendMessage("§c상대의 대기 요청이 너무 많습니다.");return;}
+      rows.push({id:String(Date.now())+"_"+String(system.currentTick)+"_"+sender.id,fromId:sender.id,fromName:sender.name,toId:target.id,toName:target.name,amount,status:"pending",createdAt:Date.now()});
+      if(!saveTownTransferRequests(rows)){sender.sendMessage("§c요청 저장 실패");return;}
+      sender.sendMessage("§a"+target.name+"에게 "+amount+"G 송금 요청을 보냈습니다.");
+      target.sendMessage("§6[송금 요청] §f"+sender.name+"님이 §e"+amount+"G§f를 요청했습니다. §a/scriptevent town:requests§f에서 수락 또는 거절하세요.");
+    }).catch(()=>{});
+  }).catch(()=>{});
+}
+function showTownPendingTransfers(player){
+  const rows=loadTownTransferRequests().filter(q=>q.toId===player.id&&q.status==="pending");if(!rows.length){player.sendMessage("§7받은 요청이 없습니다.");return;}
+  const form=new ActionFormData().title("§6받은 송금 요청").body("수락해야 입금됩니다. 거절하면 취소됩니다.");for(const q of rows)form.button(q.fromName+" · "+q.amount+"G");form.button("§7닫기");
+  form.show(player).then(r=>{if(r.canceled||r.selection===rows.length)return;const q=rows[r.selection];if(q)showTownTransferDecision(player,q.id);}).catch(()=>{});
+}
+function showTownTransferDecision(player,id){
+  const q=loadTownTransferRequests().find(v=>v.id===id&&v.toId===player.id&&v.status==="pending");if(!q){player.sendMessage("§c이미 처리된 요청입니다.");return;}
+  new ActionFormData().title("§6송금 수락 여부").body(q.fromName+"님이 "+q.amount+"G를 보내려고 합니다.\n수락하면 즉시 입금됩니다.")
+  .button("§a수락").button("§c거절").show(player).then(r=>{if(!r.canceled)settleTownTransfer(player,id,r.selection===0);}).catch(()=>{});
+}
+function settleTownTransfer(recipient,id,accept){
+  const rows=loadTownTransferRequests(),q=rows.find(v=>v.id===id&&v.toId===recipient.id&&v.status==="pending");if(!q){recipient.sendMessage("§c이미 처리된 요청입니다.");return;}
+  if(accept){
+    const money=loadTownMoney(),balance=Math.max(0,Math.floor(Number(money[q.fromId])||0));
+    if(balance<q.amount){q.status="cancelled";saveTownTransferRequests(rows);recipient.sendMessage("§c보내는 사람의 잔액 부족으로 취소되었습니다.");return;}
+    money[q.fromId]=balance-q.amount;money[recipient.id]=Math.max(0,Math.floor(Number(money[recipient.id])||0))+q.amount;
+    saveTownMoney(money);q.status="accepted";saveTownTransferRequests(rows);recipient.sendMessage("§a"+q.fromName+"님에게서 "+q.amount+"G를 받았습니다.");
+    const sender=world.getAllPlayers().find(p=>p.id===q.fromId);if(sender)sender.sendMessage("§a"+recipient.name+"님이 수락해 "+q.amount+"G 송금 완료!");
+  }else{q.status="declined";saveTownTransferRequests(rows);recipient.sendMessage("§7송금 요청을 거절했습니다.");const sender=world.getAllPlayers().find(p=>p.id===q.fromId);if(sender)sender.sendMessage("§c"+recipient.name+"님이 송금 요청을 거절했습니다.");}
 }
 function getItemCount(inventory, typeId) {
   let count = 0;
@@ -1237,5 +1324,7 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
   if (player && player.typeId === "minecraft:player") {
     if (event.id === "town:return") teleportToTown(player);
     if (event.id === "town:balance") showTownBalance(player);
+    if (event.id === "town:money" || event.id === "town:transfer") showTownTransferMenu(player);
+    if (event.id === "town:requests") showTownPendingTransfers(player);
   }
 });
