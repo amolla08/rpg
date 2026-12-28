@@ -4364,6 +4364,22 @@ function* clearTownWaterGen(d) {
   console.warn("[TownBuild] 마을 내부 Y=0~12의 기존 물 블록 제거 완료");
 }
 
+function* restoreTownFarmSurroundingGroundGen(d) {
+  // placeTownGreenhouseGen clears a larger rectangle than the greenhouse itself.
+  // Restore the exposed ground around the original greenhouse/farm footprint.
+  let count = 0;
+  for (let x = -90; x <= -45; x++) {
+    for (let z = 35; z <= 85; z++) {
+      const insideGreenhouse = x >= -88 && x <= -48 && z >= 44 && z <= 75;
+      if (!insideGreenhouse) {
+        townSetBlock(d,x,TOWN_BASE_Y-1,z,"minecraft:grass_block");
+      }
+      if (++count % 180 === 0) yield;
+    }
+  }
+  console.warn("[TownFarm] 온실 외곽의 비워진 지면 복구 완료");
+}
+
 function* buildTownFarmPlotGen(d) {
   let count = 0;
   for (let x = -87; x <= -50; x++) {
@@ -4393,14 +4409,15 @@ function* buildTownJobAreasGen(d) {
     if(!(x>=63&&x<=70&&z===51)) townSetBlock(d,x,y-1,z,"minecraft:grass_block");
     if(++count%160===0) yield;
   }
-  // All smithing equipment is now inside the existing blacksmith building.
+  // Place every smithing station one block above the previous buried level.
+  const smithyWorkY = y + 1;
   for(const [x,z,id] of [
     [36,42,"minecraft:smithing_table"],[40,42,"minecraft:anvil"],
     [44,42,"minecraft:grindstone"],[48,42,"minecraft:blast_furnace"],
     [52,42,"minecraft:stonecutter"],[56,42,"minecraft:crafting_table"],
     [36,50,"minecraft:barrel"],[40,50,"minecraft:barrel"],
     [44,50,"minecraft:chest"],[48,50,"minecraft:anvil"]
-  ]) townSetBlock(d,x,y,z,id);
+  ]) townSetBlock(d,x,smithyWorkY,z,id);
   // Farmer service and storage yard behind the existing crop rows.
   for(let x=-91;x<=-46;x++) for(let z=87;z<=99;z++) {
     const edge=x===-91||x===-46||z===87||z===99;
@@ -4476,30 +4493,41 @@ function* buildTownWallAndMoatGen(d) {
     wallBlock(t, edge, t);
     if (++count % 100 === 0) yield;
   }
+
+  // The moat is a one-block-deep basin. The previous water layer at Y=0
+  // sat at the town's walking surface and caused the water to spill outward.
+  // Seal the basin floor and its inner/outer banks before placing the water.
+  for (let t = -111; t <= 111; t++) {
+    for (const [x,z] of [
+      [105,t],[-105,t],[t,105],[t,-105],
+      [111,t],[-111,t],[t,111],[t,-111]
+    ]) {
+      townSetBlock(d,x,TOWN_BASE_Y-1,z,"minecraft:stone_bricks");
+    }
+  }
+
   for (let t = -110; t <= 110; t++) {
     for (let r = 106; r <= 110; r++) {
       for (const [x, z] of [[r,t],[-r,t],[t,r],[t,-r]]) {
         const bridge = (Math.abs(x) <= 3 && Math.abs(z) >= 103) ||
           (Math.abs(z) <= 3 && Math.abs(x) >= 103);
         townSetBlock(d, x, TOWN_BASE_Y - 2, z, "minecraft:stone_bricks");
+        townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:air");
         if (bridge) {
-          // A full-width stone-brick deck crosses the five-block-wide moat.
           townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:stone_bricks");
-          townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:air");
           townSetBlock(d, x, TOWN_BASE_Y + 1, z, "minecraft:air");
-          // Low stone-brick-wall railings run along both long edges.
           const railing = (Math.abs(z) === 3 && Math.abs(x) >= 106) ||
             (Math.abs(x) === 3 && Math.abs(z) >= 106);
           if (railing) townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:stone_brick_wall");
         } else {
+          // Water exists only below the walking surface; never fill Y=0.
           townSetBlock(d, x, TOWN_BASE_Y - 1, z, "minecraft:water");
-          townSetBlock(d, x, TOWN_BASE_Y, z, "minecraft:water");
         }
         if (++count % 160 === 0) yield;
       }
     }
   }
-  console.warn("[TownDefense] 마을 성벽, 해자, 네 방향 돌다리 및 난간 생성 완료");
+  console.warn("[TownDefense] 해자 바닥·양쪽 경계와 한 층 낮춘 물 배치 완료");
 }
 
 function* buildTownTreeGen(d,x,z){
@@ -4512,12 +4540,13 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v34 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v35 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
     yield* buildTownInnInteriorGen(d);
     yield* placeTownGreenhouseGen(d);
+    yield* restoreTownFarmSurroundingGroundGen(d);
     yield* buildTownFarmPlotGen(d);
     yield* buildTownWallAndMoatGen(d);
     for (const oldRepairNpc of d.getEntities({ tags: ["town_npc_repair"] })) {
@@ -4551,9 +4580,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,34);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,35);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v34 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v35 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4580,7 +4609,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=34&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=35&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -4665,7 +4694,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
-        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 34) {
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 35) {
       teleportToTown(player);
       return;
     }
