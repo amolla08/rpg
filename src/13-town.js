@@ -1210,7 +1210,19 @@ world.afterEvents.playerSpawn.subscribe((event) => {
 });
 
 world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
-  if (!isTownRepairBlock(event.block)) return;
+  const block = event.block;
+  const p = block.location;
+  const isSmithCraftingTable = block.typeId === "minecraft:crafting_table" &&
+    Math.floor(p.x) === 56 && Math.floor(p.y) === TOWN_BASE_Y + 1 &&
+    Math.floor(p.z) === 42;
+  if (isSmithCraftingTable) {
+    if (getJob(event.player) !== "smith" || getJobLevel(event.player, "smith") < 1) {
+      event.cancel = true;
+      notify(event.player, "§c대장장이 Lv.1부터 사용할 수 있는 전용 제작대입니다.");
+    }
+    return;
+  }
+  if (!isTownRepairBlock(block)) return;
   if (getJob(event.player) !== "smith" || getJobLevel(event.player, "smith") < 20) {
     event.cancel = true;
     notify(event.player, "§c수리점은 대장장이 Lv.20에 해금됩니다.");
