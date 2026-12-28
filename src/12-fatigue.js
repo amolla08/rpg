@@ -94,7 +94,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
   if (ORE_BLOCKS.has(blockId)) {
     addPlayerFatigue(player, 0.6, "광물 채굴");
   } else if (CROP_BLOCKS.has(blockId)) {
-    addPlayerFatigue(player, 0.3, "농작물");
+    addPlayerFatigue(player, 0.3, "농작물 수확");
   }
 });
 
