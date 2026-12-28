@@ -670,12 +670,47 @@ function startTownGeneration(){
   })();
 }
 
+const PLAYER_RETURN_X_KEY = "rpg_return_x";
+const PLAYER_RETURN_Y_KEY = "rpg_return_y";
+const PLAYER_RETURN_Z_KEY = "rpg_return_z";
+const PLAYER_RETURN_DIMENSION_KEY = "rpg_return_dimension";
+
+function savePlayerReturnLocation(player) {
+  try {
+    const location = player.location;
+    player.setDynamicProperty(PLAYER_RETURN_X_KEY, location.x);
+    player.setDynamicProperty(PLAYER_RETURN_Y_KEY, location.y);
+    player.setDynamicProperty(PLAYER_RETURN_Z_KEY, location.z);
+    player.setDynamicProperty(PLAYER_RETURN_DIMENSION_KEY, player.dimension.id);
+  } catch (error) {
+    console.warn(`[Town] 플레이어 위치 저장 실패: ${error}`);
+  }
+}
+
+function restorePlayerReturnLocation(player) {
+  try {
+    const x = player.getDynamicProperty(PLAYER_RETURN_X_KEY);
+    const y = player.getDynamicProperty(PLAYER_RETURN_Y_KEY);
+    const z = player.getDynamicProperty(PLAYER_RETURN_Z_KEY);
+    const dimensionId = player.getDynamicProperty(PLAYER_RETURN_DIMENSION_KEY);
+    if (![x, y, z].every(value => typeof value === "number") ||
+        typeof dimensionId !== "string" || !dimensionId) return false;
+    const dimension = world.getDimension(dimensionId);
+    player.teleport({ x, y, z }, { dimension });
+    return true;
+  } catch (error) {
+    console.warn(`[Town] 저장 위치 복원 실패: ${error}`);
+    return false;
+  }
+}
+
 function teleportToTown(player) {
   try {
     player.teleport({ x: 0.5, y: TOWN_BASE_Y + 2, z: 12.5 }, {
       dimension: world.getDimension("overworld"),
       facingLocation: { x: 0.5, y: TOWN_BASE_Y + 2, z: 0.5 }
     });
+    system.runTimeout(() => savePlayerReturnLocation(player), 5);
     player.sendMessage("§a[마을 귀환] §f중앙 마을 광장으로 이동했습니다.");
   } catch (error) {
     player.sendMessage("§c마을 귀환에 실패했습니다. 잠시 후 다시 시도하세요.");
@@ -685,12 +720,19 @@ function teleportToTown(player) {
 
 function handleTownFirstSpawn(player, initialSpawn) {
   if (!initialSpawn) return;
+  const savedX = player.getDynamicProperty(PLAYER_RETURN_X_KEY);
+  const savedDimension = player.getDynamicProperty(PLAYER_RETURN_DIMENSION_KEY);
+  if (typeof savedX === "number" && typeof savedDimension === "string" && savedDimension) {
+    system.runTimeout(() => restorePlayerReturnLocation(player), 20);
+    return;
+  }
+
   startTownGeneration();
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
         world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 33) {
-      try { teleportToTown(player); } catch {}
+      teleportToTown(player);
       return;
     }
     checks++;
@@ -699,6 +741,15 @@ function handleTownFirstSpawn(player, initialSpawn) {
   };
   system.runTimeout(waitForTown, 20);
 }
+
+// 위치는 1초마다 갱신해 월드를 종료해도 마지막 이동 지점을 복원한다.
+system.runInterval(() => {
+  for (const player of world.getAllPlayers()) {
+    if (typeof player.getDynamicProperty(PLAYER_RETURN_X_KEY) === "number") {
+      savePlayerReturnLocation(player);
+    }
+  }
+}, 20);
 
 function showTownBalance(player) {
   player.sendMessage(`§6[보유 자금] §e${getTownMoney(player)}G`);
