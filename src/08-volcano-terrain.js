@@ -365,6 +365,7 @@ function* generateVolcano() {
 
   // 화산/던전/신전 작업이 끝난 뒤 청크 로더를 반환하고 마을 전용 로더를 시작한다.
   removeVolcanoChunks();
+  world.setDynamicProperty("rpg_volcano_generated_v1", true);
   VOLCANO_REPAIR_COMPLETE = true;
   if (typeof startTownGeneration === "function") system.runTimeout(() => startTownGeneration(), 40);
 }
