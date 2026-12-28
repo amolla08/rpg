@@ -489,7 +489,7 @@ function* buildTownJobAreasGen(d) {
   }
   for(const [x,z,id] of [
     [-86,90,"minecraft:composter"],[-82,90,"minecraft:composter"],
-    [-78,90,"minecraft:barrel"],[-74,90,"minecraft:barrel"],
+    [-70,90,"minecraft:cauldron"],[-78,90,"minecraft:barrel"],[-74,90,"minecraft:barrel"],
     [-60,90,"minecraft:hay_block"],[-56,90,"minecraft:hay_block"],
     [-86,96,"minecraft:barrel"],[-82,96,"minecraft:chest"],
     [-56,96,"minecraft:water"],[-52,96,"minecraft:water"]
@@ -612,7 +612,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v35 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v36 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
@@ -652,9 +652,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,35);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,36);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v35 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v36 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -681,7 +681,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=35&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=36&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];

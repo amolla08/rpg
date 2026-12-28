@@ -1925,11 +1925,149 @@ system.runInterval(() => {
   }
 }, 20);
 
+// ========================================
+// 농부 전용 조리대 / 요리 제작
+// ========================================
+const FARMER_COOKING_STATION = { x: -70, y: 0, z: 90 };
+const FARMER_COOKING_RECIPES = [
+  { name: "빵", output: "minecraft:bread", amount: 1,
+    ingredients: [{ id: "minecraft:wheat", amount: 3, name: "밀 3개" }] },
+  { name: "버섯 스튜", output: "minecraft:mushroom_stew", amount: 1,
+    ingredients: [
+      { id: "minecraft:bowl", amount: 1, name: "그릇 1개" },
+      { id: "minecraft:brown_mushroom", amount: 1, name: "갈색 버섯 1개" },
+      { id: "minecraft:red_mushroom", amount: 1, name: "빨간 버섯 1개" }
+    ] },
+  { name: "비트 수프", output: "minecraft:beetroot_soup", amount: 1,
+    ingredients: [
+      { id: "minecraft:bowl", amount: 1, name: "그릇 1개" },
+      { id: "minecraft:beetroot", amount: 6, name: "비트 6개" }
+    ] },
+  { name: "호박파이", output: "minecraft:pumpkin_pie", amount: 1,
+    ingredients: [
+      { id: "minecraft:pumpkin", amount: 1, name: "호박 1개" },
+      { id: "minecraft:sugar", amount: 1, name: "설탕 1개" },
+      { id: "minecraft:egg", amount: 1, name: "달걀 1개" }
+    ] },
+  { name: "쿠키", output: "minecraft:cookie", amount: 8,
+    ingredients: [
+      { id: "minecraft:wheat", amount: 2, name: "밀 2개" },
+      { id: "minecraft:cocoa_beans", amount: 1, name: "코코아 콩 1개" }
+    ] }
+];
+
+function getFarmerCookingInventory(player) {
+  return player.getComponent("minecraft:inventory")?.container;
+}
+
+function hasFarmerCookingIngredients(container, recipe) {
+  for (const ingredient of recipe.ingredients) {
+    let count = 0;
+    for (let slot = 0; slot < container.size; slot++) {
+      const item = container.getItem(slot);
+      if (item?.typeId === ingredient.id) count += item.amount;
+    }
+    if (count < ingredient.amount) return false;
+  }
+  return true;
+}
+
+function hasFarmerCookingOutputSpace(container, recipe) {
+  const output = new ItemStack(recipe.output, recipe.amount);
+  const remaining = new Map(recipe.ingredients.map(item => [item.id, item.amount]));
+  let emptySlots = 0;
+  let matchingSpace = 0;
+  for (let slot = 0; slot < container.size; slot++) {
+    const item = container.getItem(slot);
+    if (!item) { emptySlots++; continue; }
+    if (item.typeId === recipe.output) matchingSpace += item.maxAmount - item.amount;
+    const need = remaining.get(item.typeId);
+    if (need > 0) {
+      const consumed = Math.min(need, item.amount);
+      if (consumed === item.amount) emptySlots++;
+      remaining.set(item.typeId, need - consumed);
+    }
+  }
+  if ([...remaining.values()].some(amount => amount > 0)) return false;
+  return matchingSpace + emptySlots * output.maxAmount >= recipe.amount;
+}
+
+function removeFarmerCookingIngredients(container, recipe) {
+  for (const ingredient of recipe.ingredients) {
+    let remaining = ingredient.amount;
+    for (let slot = 0; slot < container.size && remaining > 0; slot++) {
+      const item = container.getItem(slot);
+      if (!item || item.typeId !== ingredient.id) continue;
+      const removed = Math.min(remaining, item.amount);
+      const updated = item.clone();
+      updated.amount -= removed;
+      container.setItem(slot, updated.amount > 0 ? updated : undefined);
+      remaining -= removed;
+    }
+    if (remaining > 0) return false;
+  }
+  return true;
+}
+
+function showFarmerCookingMenu(player) {
+  if (getJob(player) !== "farmer") {
+    notify(player, "§c[직업 제한] 농부만 전용 조리대를 사용할 수 있습니다.");
+    return;
+  }
+  const form = new ActionFormData()
+    .title("§a농부 전용 조리대")
+    .body("제작할 요리를 선택하세요. 재료는 제작 성공 시에만 소모됩니다.");
+  for (const recipe of FARMER_COOKING_RECIPES) {
+    form.button("§f" + recipe.name + " x" + recipe.amount +
+      "\n§7" + recipe.ingredients.map(item => item.name).join(" · "));
+  }
+  form.button("§8닫기");
+  form.show(player).then(result => {
+    if (result.canceled || result.selection >= FARMER_COOKING_RECIPES.length) return;
+    const recipe = FARMER_COOKING_RECIPES[result.selection];
+    const container = getFarmerCookingInventory(player);
+    if (!container) {
+      notify(player, "§c인벤토리를 확인할 수 없습니다.");
+    } else if (!hasFarmerCookingIngredients(container, recipe)) {
+      notify(player, "§c[요리 실패] 재료가 부족합니다.");
+    } else if (!hasFarmerCookingOutputSpace(container, recipe)) {
+      notify(player, "§c[요리 실패] 결과물을 넣을 인벤토리 공간이 부족합니다.");
+    } else if (removeFarmerCookingIngredients(container, recipe)) {
+      const leftover = container.addItem(new ItemStack(recipe.output, recipe.amount));
+      if (leftover) {
+        try { player.dimension.spawnItem(leftover, player.location); } catch {}
+      }
+      notify(player, "§a[요리 완료] " + recipe.name + " x" + recipe.amount);
+    } else {
+      notify(player, "§c[요리 실패] 재료를 소모하지 못했습니다.");
+    }
+    system.run(() => showFarmerCookingMenu(player));
+  }).catch(error => console.warn("[FarmerCooking] 메뉴 오류: " + error));
+}
+
+function isFarmerCookingStation(block) {
+  const p = block.location;
+  return block.typeId === "minecraft:cauldron" &&
+    p.x === FARMER_COOKING_STATION.x &&
+    p.y === FARMER_COOKING_STATION.y &&
+    p.z === FARMER_COOKING_STATION.z;
+}
+
 // 제작대/화로 등 작업 블록 사용 제한 (대장장이 전용)
 world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
   const player = event.player;
-  const blockId = event.block.typeId;
+  const block = event.block;
+  const blockId = block.typeId;
   const job = getJob(player);
+
+  if (isFarmerCookingStation(block)) {
+    event.cancel = true;
+    system.run(() => {
+      if (getJob(player) === "farmer") showFarmerCookingMenu(player);
+      else notify(player, "§c[직업 제한] 농부만 전용 조리대를 사용할 수 있습니다.");
+    });
+    return;
+  }
 
   if (!job) return;
 
@@ -4431,7 +4569,7 @@ function* buildTownJobAreasGen(d) {
   }
   for(const [x,z,id] of [
     [-86,90,"minecraft:composter"],[-82,90,"minecraft:composter"],
-    [-78,90,"minecraft:barrel"],[-74,90,"minecraft:barrel"],
+    [-70,90,"minecraft:cauldron"],[-78,90,"minecraft:barrel"],[-74,90,"minecraft:barrel"],
     [-60,90,"minecraft:hay_block"],[-56,90,"minecraft:hay_block"],
     [-86,96,"minecraft:barrel"],[-82,96,"minecraft:chest"],
     [-56,96,"minecraft:water"],[-52,96,"minecraft:water"]
@@ -4554,7 +4692,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v35 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v36 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
@@ -4594,9 +4732,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,35);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,36);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v35 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v36 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4623,7 +4761,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=35&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=36&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
