@@ -555,6 +555,20 @@ function* buildTownWallAndMoatGen(d) {
   // The moat is a one-block-deep basin. The previous water layer at Y=0
   // sat at the town's walking surface and caused the water to spill outward.
   // Seal the basin floor and its inner/outer banks before placing the water.
+  // Remove water left behind by the previous overflowing moat before rebuilding its basin.
+  for (let t = -112; t <= 112; t++) {
+    for (let r = 104; r <= 112; r++) {
+      for (const [x,z] of [[r,t],[-r,t],[t,r],[t,-r]]) {
+        for (const y of [TOWN_BASE_Y-1,TOWN_BASE_Y]) {
+          const block=d.getBlock({x,y,z});
+          if (block && (block.typeId==="minecraft:water" || block.typeId==="minecraft:flowing_water")) {
+            block.setType("minecraft:air");
+          }
+        }
+      }
+    }
+  }
+
   for (let t = -111; t <= 111; t++) {
     for (const [x,z] of [
       [105,t],[-105,t],[t,105],[t,-105],
