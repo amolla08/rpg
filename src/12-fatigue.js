@@ -92,9 +92,9 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
   if (!player || !blockId) return;
 
   if (ORE_BLOCKS.has(blockId)) {
-    addPlayerFatigue(player, 0.5, "광물 채굴");
+    addPlayerFatigue(player, 0.6, "광물 채굴");
   } else if (CROP_BLOCKS.has(blockId)) {
-    addPlayerFatigue(player, 0.25, "농작물 수확");
+    addPlayerFatigue(player, 0.3, "농작물");
   }
 });
 
@@ -104,10 +104,10 @@ world.afterEvents.entityHurt.subscribe((event) => {
   const hurt = event.hurtEntity;
 
   if (attacker?.typeId === "minecraft:player") {
-    addPlayerFatigue(attacker, 0.75, "전투");
+    addPlayerFatigue(attacker, 0.9, "전투");
   }
   if (hurt?.typeId === "minecraft:player" && hurt.id !== attacker?.id) {
-    addPlayerFatigue(hurt, 0.5, "전투");
+    addPlayerFatigue(hurt, 0.6, "전투");
   }
 });
 
@@ -129,7 +129,7 @@ system.runInterval(() => {
 
       // 실제 전력 질주에 가까운 이동만 피로도로 계산한다.
       // 기존 0.5/초에서 0.1/초로 낮춰 장거리 이동 부담을 완화한다.
-      if (distance >= 4) addPlayerFatigue(player, 0.1, "달리기");
+      if (distance >= 4) addPlayerFatigue(player, 0.12, "달리기");
     } catch {}
   }
 }, 20);
