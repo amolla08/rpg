@@ -4318,6 +4318,10 @@ function isTownFarmLocation(location) {
 }
 function isTownRepairBlock(block) {
   const p = block.location;
+  // This crafting table belongs to the smith's Lv.1 work area, not the Lv.20 repair shop.
+  if (block.typeId === "minecraft:crafting_table" &&
+      Math.floor(p.x) === 56 && Math.floor(p.y) === TOWN_BASE_Y + 1 &&
+      Math.floor(p.z) === 42) return false;
   return Math.floor(p.x) >= 48 && Math.floor(p.x) <= 70 &&
     Math.floor(p.z) >= 38 && Math.floor(p.z) <= 60;
 }
@@ -4420,7 +4424,7 @@ function* placeTownOlivaresStructuresGen(d){
   const structures=[
     {id:"rpg:market_square",x:-20,z:-17,width:41,depth:35},
     {id:"rpg:guildhall",x:30,z:-51,width:31,depth:17},
-    {id:"rpg:corner_tavern",x:-78,z:-58,width:22,depth:33,rotation:"Rotate90"},
+    {id:"rpg:corner_tavern",x:-78,z:-58,width:22,depth:33,rotation:"Rotate270"},
     {id:"rpg:bakery",x:43,z:-2,width:21,depth:23,rotation:"Rotate90"},
     {id:"rpg:blacksmith_forge",x:30,z:37,width:33,depth:20,rotation:"Rotate180"}
   ];
@@ -4439,21 +4443,63 @@ function* placeTownOlivaresStructuresGen(d){
     yield;
   }
 }
+function* sealTownBuildingWindowsGen(d) {
+  // Close walk-through gaps in exterior window openings while preserving placed doors.
+  const footprints=[
+    {x:-20,z:-17,width:41,depth:35},
+    {x:30,z:-51,width:31,depth:17},
+    {x:-78,z:-58,width:22,depth:33},
+    {x:43,z:-2,width:21,depth:23},
+    {x:30,z:37,width:33,depth:20}
+  ];
+  let count=0;
+  for(const f of footprints){
+    const walls=[];
+    for(let x=f.x;x<f.x+f.width;x++){walls.push([x,f.z]);walls.push([x,f.z+f.depth-1]);}
+    for(let z=f.z+1;z<f.z+f.depth-1;z++){walls.push([f.x,z]);walls.push([f.x+f.width-1,z]);}
+    for(const [x,z] of walls){
+      let y=TOWN_BASE_Y+1;
+      while(y<=TOWN_BASE_Y+9){
+        const b=d.getBlock({x,y,z});
+        if(!b||b.typeId!=="minecraft:air"){y++;continue;}
+        const start=y;
+        while(y<=TOWN_BASE_Y+9){
+          const q=d.getBlock({x,y,z});
+          if(!q||q.typeId!=="minecraft:air")break;
+          y++;
+        }
+        const end=y-1;
+        const below=d.getBlock({x,y:start-1,z});
+        const above=d.getBlock({x,y:end+1,z});
+        const height=end-start+1;
+        if(height>=1&&height<=3&&below&&above&&
+           below.typeId!=="minecraft:air"&&above.typeId!=="minecraft:air"){
+          for(let fillY=start;fillY<=end;fillY++){
+            townSetBlock(d,x,fillY,z,"minecraft:glass_pane");
+            if(++count%160===0)yield;
+          }
+        }
+      }
+    }
+  }
+  console.warn("[TownBuild] 건물 외벽 창문 통과 구멍 유리판으로 차단 완료");
+}
 function* buildTownInnInteriorGen(d) {
-  // Corner Tavern's imported model has an empty ground-floor interior.
-  // Its local coordinates are transformed with the same 90-degree rotation as the structure.
+  // Corner Tavern is rotated counter-clockwise (Rotate270); transform its local coordinates.
   const place=(lx,y,lz,type)=>{
-    const x=-78+(21-lz),z=-58+lx;
+    const x=-78+lz,z=-58+(32-lx);
     townSetBlock(d,x,y,z,type);
   };
+  // Tables use fence supports and slabs only; remove the misplaced stair-shaped table pieces.
   for(const [x,z] of [[10,5],[16,5],[7,14]]){
     place(x,TOWN_BASE_Y+1,z,"minecraft:spruce_fence");
     place(x,TOWN_BASE_Y+2,z,"minecraft:spruce_slab");
     for(const [dx,dz] of [[-1,0],[1,0],[0,1]])
-      place(x+dx,TOWN_BASE_Y+1,z+dz,"minecraft:dark_oak_stairs");
+      place(x+dx,TOWN_BASE_Y+1,z+dz,"minecraft:air");
   }
+  // Remove the plank base beneath the tavern counter; keep the upper counter surface.
   for(let z=5;z<=8;z++){
-    place(24,TOWN_BASE_Y+1,z,"minecraft:spruce_planks");
+    place(24,TOWN_BASE_Y+1,z,"minecraft:air");
     place(24,TOWN_BASE_Y+2,z,"minecraft:spruce_slab");
   }
   place(24,TOWN_BASE_Y+1,4,"minecraft:barrel");
@@ -4462,7 +4508,36 @@ function* buildTownInnInteriorGen(d) {
   place(6,TOWN_BASE_Y+1,15,"minecraft:chest");
   for(const [x,z] of [[12,8],[20,8],[7,15]])
     place(x,TOWN_BASE_Y+4,z,"minecraft:lantern");
-  console.warn("[TownInn] 여관 내부 바, 식탁, 의자, 수납장, 조명 배치 완료");
+  console.warn("[TownInn] 여관 반시계 회전 기준 내부 카운터·테이블 수정 완료");
+  yield;
+}
+function* buildTownInnStaircaseGen(d) {
+  // One-block-wide internal stair run from the ground floor to the upper-floor landing.
+  const worldPos=(lx,lz)=>({x:-78+lz,z:-58+(32-lx)});
+  for(let step=0;step<7;step++){
+    const pos=worldPos(3,2+step);
+    const y=TOWN_BASE_Y+1+step;
+    townSetBlock(d,pos.x,y+1,pos.z,"minecraft:air");
+    townSetBlock(d,pos.x,y+2,pos.z,"minecraft:air");
+    try{
+      const block=d.getBlock({x:pos.x,y,z:pos.z});
+      block.setPermutation(BlockPermutation.resolve("minecraft:spruce_stairs",{
+        "minecraft:cardinal_direction":"east",
+        "upside_down_bit":false
+      }));
+    }catch(error){
+      townSetBlock(d,pos.x,y,pos.z,"minecraft:spruce_stairs");
+      console.warn("[TownInn] 계단 방향 설정 실패: "+error);
+    }
+    if(step%3===0)yield;
+  }
+  for(const [lx,lz] of [[3,9],[4,9],[3,10],[4,10]]){
+    const pos=worldPos(lx,lz);
+    townSetBlock(d,pos.x,TOWN_BASE_Y+7,pos.z,"minecraft:spruce_planks");
+    townSetBlock(d,pos.x,TOWN_BASE_Y+8,pos.z,"minecraft:air");
+    townSetBlock(d,pos.x,TOWN_BASE_Y+9,pos.z,"minecraft:air");
+  }
+  console.warn("[TownInn] 1층-2층 내부 계단 및 상층 출입구 생성 완료");
   yield;
 }
 function* placeTownGreenhouseGen(d){
@@ -4477,10 +4552,14 @@ function* placeTownGreenhouseGen(d){
   // Remove the previously misplaced doorway inside the main building.
   townSetBlock(d,-68,TOWN_BASE_Y+1,52,"minecraft:air");
   townSetBlock(d,-68,TOWN_BASE_Y+2,52,"minecraft:air");
-  // Install the requested connection door at the midpoint of the right-hand wall
-  // when entering through the rear annex door.
-  const sideDoorPlaced=townSetDoor(d,-48,TOWN_BASE_Y+1,60,"minecraft:dark_oak_door","west");
-  if(!sideDoorPlaced)throw new Error("[TownBuild] 온실 오른쪽 벽 내부문을 배치하지 못했습니다.");
+  // The annex/main-building connection has a two-block-thick wall.
+  // Clear both wall layers, then install one door in the inner layer.
+  for(const wallX of [-49,-48]){
+    townSetBlock(d,wallX,TOWN_BASE_Y+1,60,"minecraft:air");
+    townSetBlock(d,wallX,TOWN_BASE_Y+2,60,"minecraft:air");
+  }
+  const sideDoorPlaced=townSetDoor(d,-49,TOWN_BASE_Y+1,60,"minecraft:dark_oak_door","west");
+  if(!sideDoorPlaced)throw new Error("[TownBuild] 온실 오른쪽 이중 벽 내부문을 배치하지 못했습니다.");
   console.warn("[TownBuild] Olivares 원본 온실 및 별관-본관 내부문 배치 완료: "+id+" @ -88,"+(TOWN_BASE_Y-1)+",44");
   yield;
 }
@@ -4520,6 +4599,16 @@ function* restoreTownFarmSurroundingGroundGen(d) {
 
 function* buildTownFarmPlotGen(d) {
   let count = 0;
+  // Rebuild solid subsoil beneath the existing rear field to remove the cavity.
+  for (let x = -87; x <= -50; x++) {
+    for (let z = 77; z <= 84; z++) {
+      for (let y = TOWN_BASE_Y - 8; y <= TOWN_BASE_Y - 2; y++) {
+        townSetBlock(d,x,y,z,"minecraft:dirt");
+        if (++count % 180 === 0) yield;
+      }
+    }
+  }
+  count = 0;
   for (let x = -87; x <= -50; x++) {
     for (let z = 77; z <= 84; z++) {
       if (z === 79 || z === 82) {
@@ -4692,11 +4781,13 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v36 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v37 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
+    yield* sealTownBuildingWindowsGen(d);
     yield* buildTownInnInteriorGen(d);
+    yield* buildTownInnStaircaseGen(d);
     yield* placeTownGreenhouseGen(d);
     yield* restoreTownFarmSurroundingGroundGen(d);
     yield* buildTownFarmPlotGen(d);
@@ -4732,9 +4823,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,36);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,37);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v36 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v37 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4761,7 +4852,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=36&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=37&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -4846,7 +4937,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
-        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 35) {
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 37) {
       teleportToTown(player);
       return;
     }
