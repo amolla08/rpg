@@ -4289,7 +4289,8 @@ function* placeTownOlivaresStructuresGen(d){
   const available=new Set(world.structureManager.getPackStructureIds());
   for(const s of structures){
     if(!available.has(s.id))throw new Error("[TownBuild] 구조물을 행동팩에서 찾을 수 없습니다: "+s.id);
-    const origin={x:s.x,y:TOWN_BASE_Y-1,z:s.z};
+    yield* townFillGen(d,s.x,-2,s.z,s.x+s.width-1,60,s.z+s.depth-1,"minecraft:air");
+    const origin={x:s.x,y:TOWN_BASE_Y-2,z:s.z};
     if(s.rotation)world.structureManager.place(s.id,d,origin,{rotation:s.rotation});
     else world.structureManager.place(s.id,d,origin);
     for(let dx=0;dx<s.width;dx++)for(let dz=0;dz<s.depth;dz++){
@@ -4308,21 +4309,21 @@ function* buildTownInnInteriorGen(d) {
     townSetBlock(d,x,y,z,type);
   };
   for(const [x,z] of [[10,5],[16,5],[7,14]]){
-    place(x,TOWN_BASE_Y+2,z,"minecraft:spruce_fence");
-    place(x,TOWN_BASE_Y+3,z,"minecraft:spruce_slab");
+    place(x,TOWN_BASE_Y+1,z,"minecraft:spruce_fence");
+    place(x,TOWN_BASE_Y+2,z,"minecraft:spruce_slab");
     for(const [dx,dz] of [[-1,0],[1,0],[0,1]])
-      place(x+dx,TOWN_BASE_Y+2,z+dz,"minecraft:dark_oak_stairs");
+      place(x+dx,TOWN_BASE_Y+1,z+dz,"minecraft:dark_oak_stairs");
   }
   for(let z=5;z<=8;z++){
-    place(24,TOWN_BASE_Y+2,z,"minecraft:spruce_planks");
-    place(24,TOWN_BASE_Y+3,z,"minecraft:spruce_slab");
+    place(24,TOWN_BASE_Y+1,z,"minecraft:spruce_planks");
+    place(24,TOWN_BASE_Y+2,z,"minecraft:spruce_slab");
   }
-  place(24,TOWN_BASE_Y+2,4,"minecraft:barrel");
-  place(24,TOWN_BASE_Y+2,9,"minecraft:barrel");
-  place(5,TOWN_BASE_Y+2,14,"minecraft:bookshelf");
-  place(6,TOWN_BASE_Y+2,15,"minecraft:chest");
+  place(24,TOWN_BASE_Y+1,4,"minecraft:barrel");
+  place(24,TOWN_BASE_Y+1,9,"minecraft:barrel");
+  place(5,TOWN_BASE_Y+1,14,"minecraft:bookshelf");
+  place(6,TOWN_BASE_Y+1,15,"minecraft:chest");
   for(const [x,z] of [[12,8],[20,8],[7,15]])
-    place(x,TOWN_BASE_Y+5,z,"minecraft:lantern");
+    place(x,TOWN_BASE_Y+4,z,"minecraft:lantern");
   console.warn("[TownInn] 여관 내부 바, 식탁, 의자, 수납장, 조명 배치 완료");
   yield;
 }
@@ -4331,14 +4332,17 @@ function* placeTownGreenhouseGen(d){
   const available=new Set(world.structureManager.getPackStructureIds());
   if(!available.has(id))throw new Error("[TownBuild] 온실 원본 구조물을 행동팩에서 찾을 수 없습니다: "+id);
   // Clear the previous open-air farm inside its established footprint.
-  yield* townFillGen(d,-90,0,35,-45,30,85,"minecraft:air");
+  yield* townFillGen(d,-90,-2,35,-45,30,85,"minecraft:air");
   // The imported Olivares greenhouse is 41x32x30; place it centered in the old farm plot.
   // Rotate the original structure so the intended front faces the road and the annex remains behind the main building for farming.
-  world.structureManager.place(id,d,{x:-88,y:TOWN_BASE_Y-1,z:44},{rotation:"Rotate180"});
-  // The annex's outside door is retained. Add the missing internal door at
-  // original local coordinate (20,3,21), transformed by the 180-degree rotation.
-  const annexDoorPlaced=townSetDoor(d,-68,TOWN_BASE_Y+2,52,"minecraft:dark_oak_door","north");
-  if(!annexDoorPlaced)throw new Error("[TownBuild] 온실 별관-본관 내부문을 배치하지 못했습니다.");
+  world.structureManager.place(id,d,{x:-88,y:TOWN_BASE_Y-2,z:44},{rotation:"Rotate180"});
+  // Remove the previously misplaced doorway inside the main building.
+  townSetBlock(d,-68,TOWN_BASE_Y+1,52,"minecraft:air");
+  townSetBlock(d,-68,TOWN_BASE_Y+2,52,"minecraft:air");
+  // Install the requested connection door at the midpoint of the right-hand wall
+  // when entering through the rear annex door.
+  const sideDoorPlaced=townSetDoor(d,-48,TOWN_BASE_Y+1,60,"minecraft:dark_oak_door","west");
+  if(!sideDoorPlaced)throw new Error("[TownBuild] 온실 오른쪽 벽 내부문을 배치하지 못했습니다.");
   console.warn("[TownBuild] Olivares 원본 온실 및 별관-본관 내부문 배치 완료: "+id+" @ -88,"+(TOWN_BASE_Y-1)+",44");
   yield;
 }
@@ -4382,32 +4386,21 @@ function* buildTownFarmPlotGen(d) {
 function* buildTownJobAreasGen(d) {
   let count = 0;
   const y = TOWN_BASE_Y;
-  // Smithing yard directly east of the existing forge.
-  for (let x=66;x<=96;x++) for(let z=34;z<=68;z++) {
-    const edge=x===66||x===96||z===34||z===68;
-    const gate=(x===81&&(z===34||z===68))||(z===51&&(x===66||x===96));
-    if(edge&&!gate) townSetBlock(d,x,y,z,"minecraft:stone_brick_wall");
-    if(!edge) townSetBlock(d,x,y-1,z,"minecraft:coarse_dirt");
+  // Remove the former external smithing yard and restore its natural ground.
+  // Keep the established stone-brick road running through its western edge.
+  for(let x=66;x<=96;x++) for(let z=34;z<=68;z++) {
+    for(let dy=0;dy<=4;dy++) townSetBlock(d,x,y+dy,z,"minecraft:air");
+    if(!(x>=63&&x<=70&&z===51)) townSetBlock(d,x,y-1,z,"minecraft:grass_block");
     if(++count%160===0) yield;
   }
-  for(const [x,z] of [[81,34],[81,68],[66,51],[96,51]]) {
-    townSetBlock(d,x,y,z,"minecraft:air"); townSetBlock(d,x,y+1,z,"minecraft:air");
-  }
-  for(let x=63;x<=70;x++) {
-    townSetBlock(d,x,y-1,51,"minecraft:stone_bricks");
-    townSetBlock(d,x,y,51,"minecraft:air"); townSetBlock(d,x,y+1,51,"minecraft:air");
-  }
+  // All smithing equipment is now inside the existing blacksmith building.
   for(const [x,z,id] of [
-    [70,40,"minecraft:smithing_table"],[74,40,"minecraft:anvil"],
-    [78,40,"minecraft:grindstone"],[82,40,"minecraft:blast_furnace"],
-    [86,40,"minecraft:blast_furnace"],[90,40,"minecraft:stonecutter"],
-    [70,62,"minecraft:barrel"],[74,62,"minecraft:barrel"],
-    [78,62,"minecraft:chest"],[86,62,"minecraft:anvil"]
+    [36,42,"minecraft:smithing_table"],[40,42,"minecraft:anvil"],
+    [44,42,"minecraft:grindstone"],[48,42,"minecraft:blast_furnace"],
+    [52,42,"minecraft:stonecutter"],[56,42,"minecraft:crafting_table"],
+    [36,50,"minecraft:barrel"],[40,50,"minecraft:barrel"],
+    [44,50,"minecraft:chest"],[48,50,"minecraft:anvil"]
   ]) townSetBlock(d,x,y,z,id);
-  for(const [x,z] of [[70,44],[92,44],[70,58],[92,58]]) {
-    townSetBlock(d,x,y,z,"minecraft:lantern");
-    townSetBlock(d,x,y+1,z,"minecraft:iron_bars");
-  }
   // Farmer service and storage yard behind the existing crop rows.
   for(let x=-91;x<=-46;x++) for(let z=87;z<=99;z++) {
     const edge=x===-91||x===-46||z===87||z===99;
@@ -4429,9 +4422,8 @@ function* buildTownJobAreasGen(d) {
   for(const [x,z] of [[-87,92],[-50,92],[-87,97],[-50,97]]) {
     townSetBlock(d,x,y,z,"minecraft:lantern"); townSetBlock(d,x,y+1,z,"minecraft:oak_fence");
   }
-  console.warn("[TownJobAreas] 대장장이 전용 작업장과 농부 전용 작업·보관 구역 생성 완료");
+  console.warn("[TownJobAreas] 대장장이 작업 설비를 대장장이 건물 내부로 이동하고 농부 전용 작업·보관 구역 유지");
 }
-
 function* buildTownBenchGen(d,x,z){
   for(let i=0;i<2;i++){
     townSetBlock(d,x+i,0,z,"minecraft:stone_brick_wall");
@@ -4520,7 +4512,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v33 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v34 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
@@ -4559,9 +4551,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,33);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,34);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v33 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v34 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4588,7 +4580,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=33&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=34&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -4673,7 +4665,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
-        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 33) {
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 34) {
       teleportToTown(player);
       return;
     }
