@@ -5016,7 +5016,7 @@ function showTownTransferRecipientList(sender){
   form.show(sender).then(r=>{if(r.canceled||r.selection===targets.length)return;const target=targets[r.selection];
     if(!target||!world.getAllPlayers().some(p=>p.id===target.id)){sender.sendMessage("§c대상 플레이어가 접속을 종료했습니다.");return;}
     new ModalFormData().title("§6G 송금").textField("보낼 금액 (G)","예: 100").show(sender).then(result=>{
-      if(result.canceled)return;const raw=String(result.formValues?.[0]??"").trim();if(!/^d+$/.test(raw)){sender.sendMessage("§c1 이상의 정수를 입력하세요.");return;}
+      if(result.canceled)return;const raw=String(result.formValues?.[0]??"").trim();if(!/^\d+$/.test(raw)){sender.sendMessage("§c1 이상의 정수를 입력하세요.");return;}
       const amount=Number(raw);if(!Number.isSafeInteger(amount)||amount<1||amount>1000000000){sender.sendMessage("§c금액이 올바르지 않습니다.");return;}
       if(getTownMoney(sender)<amount){sender.sendMessage("§c보유 자금이 부족합니다.");return;}
       const rows=loadTownTransferRequests().filter(q=>q.status==="pending");if(rows.filter(q=>q.toId===target.id).length>=10){sender.sendMessage("§c상대의 대기 요청이 너무 많습니다.");return;}
