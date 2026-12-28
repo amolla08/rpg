@@ -4379,6 +4379,59 @@ function* buildTownFarmPlotGen(d) {
   console.warn("[TownFarm] 온실 뒤편 농부 전용 경작지 생성 완료");
 }
 
+function* buildTownJobAreasGen(d) {
+  let count = 0;
+  const y = TOWN_BASE_Y;
+  // Smithing yard directly east of the existing forge.
+  for (let x=66;x<=96;x++) for(let z=34;z<=68;z++) {
+    const edge=x===66||x===96||z===34||z===68;
+    const gate=(x===81&&(z===34||z===68))||(z===51&&(x===66||x===96));
+    if(edge&&!gate) townSetBlock(d,x,y,z,"minecraft:stone_brick_wall");
+    if(!edge) townSetBlock(d,x,y-1,z,"minecraft:coarse_dirt");
+    if(++count%160===0) yield;
+  }
+  for(const [x,z] of [[81,34],[81,68],[66,51],[96,51]]) {
+    townSetBlock(d,x,y,z,"minecraft:air"); townSetBlock(d,x,y+1,z,"minecraft:air");
+  }
+  for(let x=63;x<=70;x++) {
+    townSetBlock(d,x,y-1,51,"minecraft:stone_bricks");
+    townSetBlock(d,x,y,51,"minecraft:air"); townSetBlock(d,x,y+1,51,"minecraft:air");
+  }
+  for(const [x,z,id] of [
+    [70,40,"minecraft:smithing_table"],[74,40,"minecraft:anvil"],
+    [78,40,"minecraft:grindstone"],[82,40,"minecraft:blast_furnace"],
+    [86,40,"minecraft:blast_furnace"],[90,40,"minecraft:stonecutter"],
+    [70,62,"minecraft:barrel"],[74,62,"minecraft:barrel"],
+    [78,62,"minecraft:chest"],[86,62,"minecraft:anvil"]
+  ]) townSetBlock(d,x,y,z,id);
+  for(const [x,z] of [[70,44],[92,44],[70,58],[92,58]]) {
+    townSetBlock(d,x,y,z,"minecraft:lantern");
+    townSetBlock(d,x,y+1,z,"minecraft:iron_bars");
+  }
+  // Farmer service and storage yard behind the existing crop rows.
+  for(let x=-91;x<=-46;x++) for(let z=87;z<=99;z++) {
+    const edge=x===-91||x===-46||z===87||z===99;
+    const gate=(x===-69&&(z===87||z===99))||(z===93&&(x===-91||x===-46));
+    if(edge&&!gate) townSetBlock(d,x,y,z,"minecraft:oak_fence");
+    if(!edge) townSetBlock(d,x,y-1,z,"minecraft:dirt");
+    if(++count%160===0) yield;
+  }
+  for(const [x,z] of [[-69,87],[-69,99],[-91,93],[-46,93]]) {
+    townSetBlock(d,x,y,z,"minecraft:air"); townSetBlock(d,x,y+1,z,"minecraft:air");
+  }
+  for(const [x,z,id] of [
+    [-86,90,"minecraft:composter"],[-82,90,"minecraft:composter"],
+    [-78,90,"minecraft:barrel"],[-74,90,"minecraft:barrel"],
+    [-60,90,"minecraft:hay_block"],[-56,90,"minecraft:hay_block"],
+    [-86,96,"minecraft:barrel"],[-82,96,"minecraft:chest"],
+    [-56,96,"minecraft:water"],[-52,96,"minecraft:water"]
+  ]) townSetBlock(d,x,y,z,id);
+  for(const [x,z] of [[-87,92],[-50,92],[-87,97],[-50,97]]) {
+    townSetBlock(d,x,y,z,"minecraft:lantern"); townSetBlock(d,x,y+1,z,"minecraft:oak_fence");
+  }
+  console.warn("[TownJobAreas] 대장장이 전용 작업장과 농부 전용 작업·보관 구역 생성 완료");
+}
+
 function* buildTownBenchGen(d,x,z){
   for(let i=0;i<2;i++){
     townSetBlock(d,x+i,0,z,"minecraft:stone_brick_wall");
@@ -4467,7 +4520,7 @@ function* buildTownTreeGen(d,x,z){
 function* generateTownWorld(d,ids){
   TOWN_BASE_Y=0;
   try{
-    console.warn("[Town] Olivares 원본 구조물 마을 v32 생성 시작");
+    console.warn("[Town] Olivares 원본 구조물 마을 v33 생성 시작");
     yield* clearLegacyTownBuildingsGen(d);
     yield* clearTownWaterGen(d);
     yield* placeTownOlivaresStructuresGen(d);
@@ -4497,6 +4550,7 @@ function* generateTownWorld(d,ids){
     for(const [x,z,id] of [[75,10,"minecraft:cornflower"],[79,10,"minecraft:poppy"],[83,10,"minecraft:azure_bluet"],[87,10,"minecraft:dandelion"],[75,16,"minecraft:oxeye_daisy"],[87,16,"minecraft:allium"]]){
       townSetBlock(d,x,0,z,"minecraft:dirt");townSetBlock(d,x,1,z,id);
     }
+    yield* buildTownJobAreasGen(d);
     spawnTownNpc(d,"mineral",39,-31,"광물상");
     spawnTownNpc(d,"seeds",64,-31,"농산물상");
     spawnTownNpc(d,"food",47,20,"음식상");
@@ -4505,9 +4559,9 @@ function* generateTownWorld(d,ids){
     spawnTownNpc(d,"guild",45,-43,"길드 안내원");
     world.setDynamicProperty(TOWN_BASE_Y_KEY,0);
     TOWN_GENERATION_RETRY_COUNT = 0;
-    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,32);
+    world.setDynamicProperty(TOWN_STYLE_VERSION_KEY,33);
     world.setDynamicProperty(TOWN_GENERATED_KEY,true);
-    console.warn("[Town] Olivares 원본 구조물 마을 v32 생성 완료");
+    console.warn("[Town] Olivares 원본 구조물 마을 v33 생성 완료");
   }catch(error){
     try{world.setDynamicProperty(TOWN_GENERATED_KEY,false);}catch{}
     console.warn("[Town] 마을 생성 중단: "+error);
@@ -4534,7 +4588,7 @@ function startTownGeneration(){
     }
     return;
   }
-  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=32&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
+  if(world.getDynamicProperty(TOWN_STYLE_VERSION_KEY)>=33&&world.getDynamicProperty(TOWN_GENERATED_KEY)===true)return;
   TOWN_GENERATION_RUNNING=true;
   const d=world.getDimension("overworld");
   const ids=["rpg_town_nw","rpg_town_ne","rpg_town_sw","rpg_town_se"];
@@ -4577,7 +4631,7 @@ function handleTownFirstSpawn(player, initialSpawn) {
   let checks = 0;
   const waitForTown = () => {
     if (world.getDynamicProperty(TOWN_GENERATED_KEY) === true &&
-        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 32) {
+        world.getDynamicProperty(TOWN_STYLE_VERSION_KEY) >= 33) {
       try { teleportToTown(player); } catch {}
       return;
     }

@@ -508,13 +508,6 @@ let volcanoRepairStarted = false;
 
 function startVolcanoRepair() {
   if (volcanoRepairStarted) return;
-  if (world.getDynamicProperty("rpg_volcano_generated_v1") === true) {
-    volcanoRepairStarted = true;
-    VOLCANO_REPAIR_COMPLETE = true;
-    console.warn("[VolcanoRepair] 저장된 생성 완료 상태 확인: 화산 재생성을 건너뜁니다.");
-    if (typeof startTownGeneration === "function") system.runTimeout(() => startTownGeneration(), 40);
-    return;
-  }
   volcanoRepairStarted = true;
   console.warn("[VolcanoRepair] 화산 생성 및 보수 준비 시작");
   removeVolcanoChunks();
