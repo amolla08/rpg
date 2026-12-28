@@ -92,7 +92,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
   if (!player || !blockId) return;
 
   if (ORE_BLOCKS.has(blockId)) {
-    addPlayerFatigue(player, 0.6, "광물 채굴");
+    addPlayerFatigue(player, 0.5, "광물 채굴");
   } else if (CROP_BLOCKS.has(blockId)) {
     addPlayerFatigue(player, 0.3, "농작물 수확");
   }
@@ -104,7 +104,7 @@ world.afterEvents.entityHurt.subscribe((event) => {
   const hurt = event.hurtEntity;
 
   if (attacker?.typeId === "minecraft:player") {
-    addPlayerFatigue(attacker, 0.9, "전투");
+    addPlayerFatigue(attacker, 0.4, "전투");
   }
   if (hurt?.typeId === "minecraft:player" && hurt.id !== attacker?.id) {
     addPlayerFatigue(hurt, 0.6, "전투");
